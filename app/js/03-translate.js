@@ -130,6 +130,16 @@ function buildTransSystem(){
     L.push('');
   }
 
+  // T-020：风格简报（翻译提示词同样带一份）
+  if(typeof toneBriefFor === 'function'){
+    const _tb2 = toneBriefFor((($('#tone') || {}).value) || '专业可读');
+    if(_tb2 && _tb2.length){
+      L.push('【风格简报 · 体裁调性：' + ((($('#tone') || {}).value) || '专业可读') + '】');
+      _tb2.forEach(x => L.push('· ' + x));
+      L.push('');
+    }
+  }
+
   // 译注
   if($('#ts-notes').value === 'on'){
     L.push('【译注要求】');

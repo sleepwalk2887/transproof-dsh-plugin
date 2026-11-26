@@ -78,6 +78,16 @@ function buildSystem(){
     PREFS.split(/[；;\n]/).map(s => s.trim()).filter(Boolean).forEach(s => L.push('· ' + s));
   }
 
+  // T-020：风格简报（按体裁调性给一份可执行清单，随提示词下发）
+  if(typeof toneBriefFor === 'function'){
+    const _tb = toneBriefFor(V.tone || '专业可读');
+    if(_tb && _tb.length){
+      L.push('');
+      L.push('【风格简报 · 体裁调性：' + (V.tone || '专业可读') + '】以下清单照着走：');
+      _tb.forEach(x => L.push('· ' + x));
+    }
+  }
+
   // T-029：外部规范包（最低优先级，冲突以内置为准）
   const _specBlock = (typeof specBlockForSystem === 'function') ? specBlockForSystem() : '';
   if(_specBlock){
