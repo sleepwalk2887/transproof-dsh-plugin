@@ -26,6 +26,14 @@ function wikiCleanTitle(title){
   return (cut > 0 ? t.slice(0, cut) : t).trim() || t;
 }
 
+function wikiRelevant(title, q){
+  const a = wikiCleanTitle(title).toLowerCase();
+  const b = String(q || '').toLowerCase();
+  if(!a || !b) return false;
+  if(b.length < 2) return true;
+  return a.indexOf(b) >= 0 || b.indexOf(a) >= 0;
+}
+
 async function wikiSearchTitle(api, q){
   const url = api + '&action=query&list=search&srlimit=3&srsearch=' + encodeURIComponent(q);
   const j = await wikiJson(url);
@@ -44,10 +52,13 @@ async function gvWikiLookup(t){
   modal('🔎 维基查证 · ' + esc(t.foreign), '<div class="alert i" id="gv-wiki-msg"><span class="spin"></span> 正在查中英维基百科，最多 30 秒…</div>');
   try{
     let title = ''; let api = WIKI_API_ZH; let lang = 'zh';
-    const zhHits = await wikiSearchTitle(WIKI_API_ZH, t.foreign);
+    const qzh = t.zh || t.foreign;
+    let zhHits = await wikiSearchTitle(WIKI_API_ZH, qzh);
+    zhHits = (zhHits || []).filter(function(h){ return wikiRelevant(h, qzh); });
     if(zhHits.length){ title = zhHits[0]; }
     else{
-      const enHits = await wikiSearchTitle(WIKI_API_EN, t.foreign);
+      let enHits = await wikiSearchTitle(WIKI_API_EN, t.foreign);
+      enHits = (enHits || []).filter(function(h){ return wikiRelevant(h, t.foreign); });
       if(enHits.length){ title = enHits[0]; api = WIKI_API_EN; lang = 'en'; }
     }
     if(!title){
@@ -113,3 +124,4 @@ async function gvWikiLookup(t){
 
 window.gvWikiLookup = gvWikiLookup;
 window.wikiCleanTitle = wikiCleanTitle;
+window.wikiRelevant = wikiRelevant;
