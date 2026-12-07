@@ -546,8 +546,8 @@ async function run(extOnly){
     user = buildUser();
   }
 
+  let lastFull = '';
   try{
-    let lastFull = '';
     const total = extOnly ? Math.round(countChars(dst) * 0.8) : Math.round(countChars(dst) * 1.8);
     showProgress();
     updateProgress(0, total);
