@@ -330,6 +330,17 @@ $('#ts-btn-sendproof').onclick = () => {
 
 /* ── 文档模式导出（翻译→原文 docx） ── */
 async function tsExportTransDocx(){
+  if(TS_FILES.src && TS_FILES.src.kind === 'epub' && TS_FILES.src._epub && typeof buildEpubFromChapters === 'function'){
+    try{
+      const blob = await buildEpubFromChapters(TS_FILES.src._epub, TS_FILES.src.chapters);
+      const base = (TS_FILES.src.fileName || '译文').replace(/\.[^.]+$/, '');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = base + '_译文.epub'; a.click();
+      setTimeout(function(){ URL.revokeObjectURL(a.href); }, 3000);
+      toast('已导出 EPUB 译文（保留图片与版式）');
+    }catch(e){ toast('导出失败：' + e.message, 'e'); }
+    return;
+  }
   if(!TS_FILES.src || TS_FILES.src.kind !== 'docx' || !TS_FILES.src._zipBytes){
     toast('请先上传原文 docx 文件', 'e'); return;
   }

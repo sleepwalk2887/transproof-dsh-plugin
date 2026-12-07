@@ -101,6 +101,14 @@
       var stat = $('#ts-runStat'); if(stat) stat.textContent = '✓';
       appendLog('✅ 全部完成，可点「📥 下载 EPUB」导出译文。');
       toast('整本翻译完成，可导出 EPUB', 'ok');
+      // v4.57：全文译文写入 TS_LAST_OUT（送校对/导出 Markdown 用）+ 显示输出动作栏 + 启用下载
+      if(typeof TS_LAST_OUT !== 'undefined'){
+        TS_LAST_OUT = chs.map(function(x){ return x.text || ''; }).join(NL + NL);
+      }
+      var _ta = $('#ts-actions');
+      if(_ta){ _ta.hidden = false; _ta.style.display = 'flex'; }
+      var _db = $('#ts-btn-docout');
+      if(_db && f.kind === 'epub' && f._epub){ _db.disabled = false; }
       // 清断点
       bookSave({ fileName: '', done: [] });
       if(typeof saveTask === 'function') saveTask();
