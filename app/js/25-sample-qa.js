@@ -159,6 +159,6 @@
   window.sqaSampleIndices = sqaSampleIndices;
   window.sqaParse = sqaParse;
 
-  var b = document.getElementById('btn-sample');
+  var b = document.getElementById('btn-sample-qa');
   if(b) b.onclick = sqaRun;
 })();

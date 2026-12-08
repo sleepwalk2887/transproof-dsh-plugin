@@ -72,7 +72,7 @@ function tsRenderSrcBar(){
       $('#ts-src').value = idx < 0 ? f.fullText : f.chapters[idx].text;
     };
   }
-  const _bb = $('#ts-btn-book'); if(_bb){ _bb.disabled = !(f.kind === 'epub' && f.chapters && f.chapters.length > 0); }
+  const _bb = $('#ts-btn-book'); if(_bb){ _bb.disabled = !(f.kind === 'epub' && f.chapters && f.chapters.length > 0); } const _bp = $('#ts-btn-proof'); if(_bp){ _bp.disabled = !(f.kind === 'epub' && f.chapters && f.chapters.length > 0 && f.chapters.some(x => x && (x.text||'').trim())); }
 }
 
 /* ── System prompt 构建 ── */
@@ -207,7 +207,7 @@ function extractTransText(mdText){
   const t = String(mdText || '').trim();
   if(!t) return null;
   // 路径 A：模型守规矩，输出了 "# 译文" 或 "**译文**" 标题
-  const m = t.match(/(?:^|\n)(?:#{1,3}\s*译\s*文[^\n]*|\*\*译\s*文\*\*)\s*\n([\s\S]*?)(?=\n#{1,3}\s|\n\*\*?译\s*注|#\s*译注|\n*$)/);
+  const m = t.match(/(?:^|\n)(?:#{1,3}\s*译\s*文[^\n]*|\*\*译\s*文\*\*)\s*\n([\s\S]*?)(?=\n#{1,3}\s*译\s*注|\n\*\*?译\s*注|#\s*译注|\n*$)/);
   if(m && m[1].trim()) return m[1].trim();
   // 路径 B（回退）：模型没写标题，直接给了译文正文。
   // 策略：把"从开头到译注段之前"的全文当译文（译注段之后的部分剔除）。

@@ -767,7 +767,7 @@ header::before{content:"";position:absolute;top:0;left:0;right:0;height:4px;z-in
       <button class="btn gray sm" id="btn-report" title="把本次校对的检查覆盖、错误分类、已修进度、质量评分汇总成一张可复制的交付报告（纯本地、不花 token）">📋 交付报告</button>
       <button class="btn gray sm" id="btn-ask" title="把疑难句、待定夺译法、待审术语、待核验专名四类存疑项聚合成一张清单，复制或下载发给作者（纯本地、不花 token）">📋 疑问清单</button>
       <button class="btn gray sm" id="btn-score" title="把整篇修订译文逐句打分（红/黄/绿徽章）+ 短评，点「应用重写」单句精修并写回（手动触发，一次调用评分、一次调用重写一句，不自动烧 token）">🎯 逐句评分</button>
-      <button class="btn gray sm" id="btn-sample" title="从修订译文按 10% 抽样（5~30 句、少于 50 句全查），一次调用核查漏译/误译/术语不一致，给出错误率与交付建议（手动触发，不自动烧 token）">🎲 抽样质检</button>
+      <button class="btn gray sm" id="btn-sample-qa" title="从修订译文按 10% 抽样（5~30 句、少于 50 句全查），一次调用核查漏译/误译/术语不一致，给出错误率与交付建议（手动触发，不自动烧 token）">🎲 抽样质检</button>
       <button class="btn gray sm" id="btn-layered" title="把逐句评分结果按把握度分成红/黄/绿三档，低把握优先人工过；红黄档可一键加入疑问清单导出问作者（纯复用评分数据，零 token）">📊 分层审校</button>
     </span>
     <span class="tb-sep"></span>
@@ -794,6 +794,7 @@ header::before{content:"";position:absolute;top:0;left:0;right:0;height:4px;z-in
       <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="ao-tone" style="width:auto"> 风格简报</label>
       <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="ao-style" checked style="width:auto"> 翻译腔</label>
       <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="ao-screen" checked style="width:auto"> 规则预筛（连续标点 / 数字单位粘连）</label>
+      <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="ao-punct" checked style="width:auto"> 标点·书名号对账</label>
     </div>
     <div class="tb-g">
       <button class="btn gray sm" id="btn-audit" title="本地扫描：检查术语是否前后统一、术语库译法是否被遵守（不调 AI、不花 token）">🩺 术语体检</button>
@@ -1139,7 +1140,7 @@ Entfremdung | 异化 | 马克思；与 Verfremdung「间离」区分"></textarea
       </div>
 
       <div style="display:flex;gap:8px;margin-top:14px;flex-wrap:wrap">
-        <label class="chk" style="display:inline-flex;align-items:center;gap:6px;margin-right:10px;font-size:13px;cursor:pointer"><input type="checkbox" id="ts-c-term" style="width:auto"> 翻译时收集新词到译词库</label><label class="chk" style="display:inline-flex;align-items:center;gap:6px;margin-right:10px;font-size:13px;cursor:pointer"><input type="checkbox" id="ts-c-noun" checked style="width:auto"> 翻译后抽专名 + 建议译名入词库</label><button class="btn pri" id="ts-btn-run" style="padding:9px 22px">▶ 开始翻译</button><button class="btn pri" id="ts-btn-book" style="padding:9px 22px" disabled title="上传 EPUB 后可用">📚 整本翻译</button>
+        <label class="chk" style="display:inline-flex;align-items:center;gap:6px;margin-right:10px;font-size:13px;cursor:pointer"><input type="checkbox" id="ts-c-term" style="width:auto"> 翻译时收集新词到译词库</label><label class="chk" style="display:inline-flex;align-items:center;gap:6px;margin-right:10px;font-size:13px;cursor:pointer"><input type="checkbox" id="ts-c-noun" checked style="width:auto"> 翻译后抽专名 + 建议译名入词库</label><button class="btn pri" id="ts-btn-run" style="padding:9px 22px">▶ 开始翻译</button><button class="btn pri" id="ts-btn-book" style="padding:9px 22px" disabled title="上传 EPUB 后可用">📚 整本翻译</button><button class="btn pri" id="ts-btn-proof" style="padding:9px 22px" disabled title="整本翻译完成后可逐章校对">🔍 逐章校对</button>
         <button class="btn" id="btn-pipeline" title="三段流水线：翻译 → 批评 → 精修，一次操作自动串三次调用，每段产物你过目再进下一段（v4.29.0；v4.34.0 修好卡死：重试不越位、关弹窗能重开、中断立即生效）">⚙ 三段流水线</button>
         <button class="btn gray sm" id="ts-btn-stop" disabled>■ 中断</button>
         <span id="ts-runStat" style="font-size:12px;color:var(--tx3);align-self:center"></span>
@@ -1732,6 +1733,7 @@ Entfremdung | 异化 | 马克思；与 Verfremdung「间离」区分"></textarea
         <tr><td><b>🔎 维基查证修正（v4.56 新）</b></td><td>专有译词库「查维基」不再词不对题：中文维基改用中文译名搜，且只认「标题含查询词」的相关结果，冷门词不再误返回热门条目</td></tr>
         <tr><td><b>📚 整本翻译修复（v4.57 新）</b></td><td>整本 EPUB 翻译完成后自动显示「送校对 / 下载 / 导出」动作栏，可直接送校对或下载 EPUB 译文，无需先点「开始翻译」</td>
         <tr><td><b>🐛 暂停续写修复（v4.57.1 新）</b></td><td>修复校对「暂停」时报错 lastFull is not defined，暂停后可按「▶ 继续」续写</td></tr>
+        <tr><td><b>🔍 逐章校对 + 术语铁律（v4.58 新）</b></td><td>整本翻译后可「逐章校对」逐章出统一批注报告（不再整篇一次性截断）；校对完成后自动强制改正禁用译法、术语表未译词；标点对账并入体检中心；抽样质检按钮修复</td></tr>
         </tbody>
       </table>
       <div class="alert i" style="margin-top:12px">
@@ -1892,6 +1894,7 @@ Entfremdung | 异化 | 马克思；与 Verfremdung「间离」区分"></textarea
           <tr><td><b>近期</b></td><td><b>风格简报入提示词</b>：体裁调性清单随翻译/校对提示词下发</td><td>✅ 已上线（v4.55.0）</td></tr>
           <tr><td><b>近期</b></td><td><b>维基查证修正</b>：中文维基用中文译名搜 + 结果相关性校验，查维基不再词不对题</td><td>✅ 已上线（v4.56.0）</td></tr>
           <tr><td><b>近期</b></td><td><b>整本翻译修复</b>：翻译完成后自动显示动作栏 + 全文写入译文（可送校对/导出）+ EPUB 直接下载</td><td>✅ 已上线（v4.57.1）</td></tr>
+          <tr><td><b>近期</b></td><td><b>逐章校对 + 术语铁律</b>：整本逐章校对出统一批注报告 + 校对后术语强制改正 + 标点对账进体检中心 + 抽样质检修复</td><td>✅ 已上线（v4.58.0）</td></tr>
           <tr><td><b>云端版</b></td><td><b>改动留痕、可回溯</b>：每次重要校对留下不可篡改的备份点，谁改了什么、当时发生了什么都能查，不再靠猜</td><td>规划中</td></tr>
         </tbody>
       </table>
@@ -1943,6 +1946,7 @@ Entfremdung | 异化 | 马克思；与 Verfremdung「间离」区分"></textarea
 <script src="js/19-error-feedback.js"></script>
 <script src="js/20-epub.js"></script>
 <script src="js/21-book-run.js"></script>
+<script src="js/28-book-proof.js"></script>
 <script src="js/22-snapshot.js"></script>
 <script src="js/23-asklist.js"></script>
 <script src="js/24-sentence-score.js"></script>

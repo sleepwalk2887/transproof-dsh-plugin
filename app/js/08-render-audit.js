@@ -1159,7 +1159,7 @@ function showToneBrief(){
 /* ── 体检中心：开关 + 一键全检 ── */
 const AO_KEY = 'tp.auditOpts';
 function auditOptsGet(){
-  const d = { term:true, pnoun:true, para:true, num:true, quality:true, tone:false, style:true, screen:true };
+  const d = { term:true, pnoun:true, para:true, num:true, quality:true, tone:false, style:true, screen:true, punct:true };
   const s = load(AO_KEY, null);
   return (s && typeof s === 'object') ? Object.assign(d, s) : d;
 }
@@ -1208,6 +1208,10 @@ function auditAll(){
   if(o.style && typeof styleAudit === 'function'){
     const r = styleAudit(target);
     add('翻译腔', r.issueCount || 0, r.clean ? '干净' : '句末落「的」/「的」堆叠/套话直译', 'showStyleAudit');
+  }
+  if(o.punct && typeof punctAudit === 'function'){
+    const r = punctAudit(src, target);
+    add('标点·书名号对账', r.issueCount || 0, r.issueCount ? ('括号/书名号不配对 ' + r.issueCount + ' 处') : '干净', 'showPunctAudit');
   }
   if(o.screen && typeof ruleScreen === 'function'){
     const r = ruleScreen(target);

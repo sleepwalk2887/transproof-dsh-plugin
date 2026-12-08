@@ -60,7 +60,7 @@ function buildSystem(){
     const _banned = (GLOSS.terms || []).filter(t => t && t.status === 'rejected' && t.recommend === 'ban' && t.foreign);
     if(_banned.length){
       L.push('');
-      L.push('【禁用译法】以下译法已被禁止，一律不要使用：');
+      L.push('【禁用译法 · 铁律】以下译法已被禁止，译文任何位置都不得出现，出现即为错误、必须改成正确译法：');
       _banned.slice(0, 60).forEach(t => {
         L.push('· ' + t.foreign + (t.zh ? '（应译为「' + t.zh + '」）' : ''));
       });
@@ -161,6 +161,29 @@ function buildSystem(){
   /* 发送前钩子：外部工具可拦截并改写完整提示词 */
   return fireHook('beforeSend', L.join('\n'), V);
 }
+
+// 术语强制（兜底）：校对完成后机械执行，禁用译法强制改正 + 术语表未译词强制统一
+// 用 split/join 做替换（铁律 6：无反斜杠正则）
+function termEnforce(text){
+  if(!text) return { out: text, fixed: [] };
+  let out = String(text);
+  const fixed = [];
+  const banned = (GLOSS.terms || []).filter(x => x && x.status === 'rejected' && x.recommend === 'ban' && x.foreign);
+  banned.forEach(b => {
+    if(b.zh && out.indexOf(b.foreign) >= 0){
+      out = out.split(b.foreign).join(b.zh);
+      fixed.push({ from: b.foreign, to: b.zh, note: '禁用译法已改正' });
+    }
+  });
+  TERMS.forEach(x => {
+    if(x && x.src && x.dst && out.indexOf(x.src) >= 0){
+      out = out.split(x.src).join(x.dst);
+      fixed.push({ from: x.src, to: x.dst, note: '术语表已统一' });
+    }
+  });
+  return { out, fixed };
+}
+
 
 /* 3.1 文档模式：是否激活（勾选 + dst 是带 zip 的 docx） */
 function docModeActive(){
@@ -559,6 +582,8 @@ async function run(extOnly){
     }, undefined, auditOv());
     hideProgress();
     LAST_OUT = text;
+    const _tf = (typeof termEnforce === 'function') ? termEnforce(LAST_OUT) : null;
+    if(_tf && _tf.fixed.length){ LAST_OUT = _tf.out; }
     out.style.whiteSpace = '';
     out.innerHTML = md(text);
     collapseSections(); // v4.11.0：批注/注释/争议/待确认默认折叠
@@ -697,6 +722,8 @@ async function continueRun(){
     const full2 = p.full + '\n' + cont;
     hideProgress();
     LAST_OUT = full2;
+    const _tf2 = (typeof termEnforce === 'function') ? termEnforce(LAST_OUT) : null;
+    if(_tf2 && _tf2.fixed.length){ LAST_OUT = _tf2.out; }
     out.style.whiteSpace = '';
     out.innerHTML = md(full2);
     collapseSections();
