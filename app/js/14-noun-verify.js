@@ -93,8 +93,16 @@ async function tsCollectTerms(src){
 
 /* ── 专名核验面板 ── */
 function gvPendingTerms(){
-  return GLOSS.terms.filter(t => t && t.status === 'pending' && t.foreign && t.zh)
+  const all = GLOSS.terms.filter(t => t && t.status === 'pending' && t.foreign && t.zh)
     .sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  const seen = {};
+  const out = [];
+  for(const t of all){
+    const k = (typeof fKey === 'function') ? fKey(t.foreign) : String(t.foreign).toLowerCase();
+    if(seen[k]) continue;
+    seen[k] = 1; out.push(t);
+  }
+  return out;
 }
 function renderGvPanel(){
   const box = $('#gv-list');

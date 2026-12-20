@@ -84,7 +84,10 @@
         var translated = (mode === 'fast') ? await bookFastOne(c.text) : await bookQualityOne(c.text);
         if(!translated){ appendLog('✗ 第 ' + (i + 1) + ' 章翻译为空，已跳过'); continue; }
         if(!c._srcText) c._srcText = c.text; // 备份原文
-        c.text = translated;
+        var _body = (typeof extractTransText === 'function') ? extractTransText(translated) : translated;
+        var _notes = (typeof extractTransNotes === 'function') ? extractTransNotes(translated) : null;
+        c.text = _body || translated;
+        if(_notes && _notes.length) c._notes = _notes; else delete c._notes;
         any = true;
         done[key] = 1;
         bookSave({ fileName: f.fileName || '', mode: mode, done: Object.keys(done) });
@@ -103,7 +106,11 @@
       toast('整本翻译完成，可导出 EPUB', 'ok');
       // v4.57：全文译文写入 TS_LAST_OUT（送校对/导出 Markdown 用）+ 显示输出动作栏 + 启用下载
       if(typeof TS_LAST_OUT !== 'undefined'){
-        TS_LAST_OUT = chs.map(function(x){ return x.text || ''; }).join(NL + NL);
+        TS_LAST_OUT = chs.map(function(x){
+          var raw = x.text || '';
+          var b = (typeof extractTransText === 'function') ? extractTransText(raw) : null;
+          return b || raw;
+        }).filter(Boolean).join(NL + NL);
       }
       var _ta = $('#ts-actions');
       if(_ta){ _ta.hidden = false; _ta.style.display = 'flex'; }

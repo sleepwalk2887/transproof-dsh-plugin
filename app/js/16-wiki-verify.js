@@ -26,12 +26,31 @@ function wikiCleanTitle(title){
   return (cut > 0 ? t.slice(0, cut) : t).trim() || t;
 }
 
+function wikiHasCJK(s){ return /[\u4e00-\u9fff]/.test(String(s || '')); }
+
 function wikiRelevant(title, q){
-  const a = wikiCleanTitle(title).toLowerCase();
-  const b = String(q || '').toLowerCase();
+  const a = wikiCleanTitle(title).toLowerCase().trim();
+  const b = String(q || '').toLowerCase().trim();
   if(!a || !b) return false;
-  if(b.length < 2) return true;
-  return a.indexOf(b) >= 0 || b.indexOf(a) >= 0;
+  if(a === b) return true;
+  if(a.length < 2 || b.length < 2) return true;
+  if(a.indexOf(b) >= 0) return true;
+  // 反向包含只认足够长且占比过半的标题，防止「卢梭」误配「卢梭的思想」
+  if(a.length >= 3 && b.indexOf(a) >= 0 && a.length >= b.length * 0.5) return true;
+  return false;
+}
+
+async function wikiPage(api, title){
+  try{
+    const url = api + '&action=query&redirects=1&prop=extracts|langlinks&exintro=1&explaintext=1&lllang=zh&titles=' + encodeURIComponent(title);
+    const j = await wikiJson(url);
+    const pages = (j.query && j.query.pages) || [];
+    if(!pages.length) return null;
+    const pg = pages[0];
+    if(pg.missing !== undefined || pg.invalid !== undefined) return null;
+    const zhTitle = (pg.langlinks && pg.langlinks[0] && pg.langlinks[0].title) || '';
+    return { title: pg.title || title, extract: pg.extract || '', zhTitle: zhTitle };
+  }catch(e){ return null; }
 }
 
 async function wikiSearchTitle(api, q){
@@ -48,32 +67,53 @@ async function wikiExtract(api, title){
 }
 
 async function gvWikiLookup(t){
-  if(!t || !t.foreign){ toast('这条没有外文名，查不了维基', 'w'); return; }
-  modal('🔎 维基查证 · ' + esc(t.foreign), '<div class="alert i" id="gv-wiki-msg"><span class="spin"></span> 正在查中英维基百科，最多 30 秒…</div>');
+  var zhName = (typeof normText === 'function' ? normText(t.zh || '') : String(t.zh || '')).trim();
+  var foName = (typeof normText === 'function' ? normText(t.foreign || '') : String(t.foreign || '')).trim();
+  if(!zhName && !foName){ toast('这条没有名称，查不了维基', 'w'); return; }
+  // 兼容历史上左右颠倒的条目：zh 是外文、foreign 是中文 → 先交换再查
+  if(wikiHasCJK(foName) && !wikiHasCJK(zhName) && /[A-Za-z]/.test(zhName)){ var tmp0 = zhName; zhName = foName; foName = tmp0; }
+  modal('🔎 维基查证 · ' + esc(foName || zhName), '<div class="alert i" id="gv-wiki-msg"><span class="spin"></span> 正在查中英维基百科，最多 30 秒…</div>');
   try{
-    let title = ''; let api = WIKI_API_ZH; let lang = 'zh';
-    const qzh = t.zh || t.foreign;
-    let zhHits = await wikiSearchTitle(WIKI_API_ZH, qzh);
-    zhHits = (zhHits || []).filter(function(h){ return wikiRelevant(h, qzh); });
-    if(zhHits.length){ title = zhHits[0]; }
-    else{
-      let enHits = await wikiSearchTitle(WIKI_API_EN, t.foreign);
-      enHits = (enHits || []).filter(function(h){ return wikiRelevant(h, t.foreign); });
-      if(enHits.length){ title = enHits[0]; api = WIKI_API_EN; lang = 'en'; }
+    var page = null; var lang = 'zh';
+    var zhQ = wikiCleanTitle(zhName);
+    // ① 中文名有汉字 → 中文维基精确查
+    if(wikiHasCJK(zhQ)){ page = await wikiPage(WIKI_API_ZH, zhQ); }
+    // ② 外文名 → 英文维基精确查（或严格搜索），再用 langlinks 找对应中文条目
+    if(!page && foName && /[A-Za-z]/.test(foName)){
+      var enPage = await wikiPage(WIKI_API_EN, wikiCleanTitle(foName));
+      if(!enPage){
+        var enHits = await wikiSearchTitle(WIKI_API_EN, foName);
+        enHits = (enHits || []).filter(function(h){ return wikiRelevant(h, foName); });
+        if(enHits.length) enPage = await wikiPage(WIKI_API_EN, enHits[0]);
+      }
+      if(enPage){
+        if(enPage.zhTitle){
+          var zp = await wikiPage(WIKI_API_ZH, enPage.zhTitle);
+          if(zp){ page = zp; lang = 'zh'; }
+          else { page = { title: enPage.zhTitle, extract: enPage.extract || '', zhTitle: enPage.zhTitle }; lang = 'zh'; }
+        } else {
+          page = enPage; lang = 'en';
+        }
+      }
     }
-    if(!title){
-      $('#gv-wiki-msg').innerHTML = '维基百科没找到「' + esc(t.foreign) + '」相关条目。' +
+    // ③ 兜底：中文名搜中文维基
+    if(!page && wikiHasCJK(zhName)){
+      var zhHits = await wikiSearchTitle(WIKI_API_ZH, zhName);
+      zhHits = (zhHits || []).filter(function(h){ return wikiRelevant(h, zhName); });
+      if(zhHits.length){ page = await wikiPage(WIKI_API_ZH, zhHits[0]); if(page) lang = 'zh'; }
+    }
+    if(!page){
+      $('#gv-wiki-msg').innerHTML = '维基百科没找到「' + esc(foName || zhName) + '」相关条目。' +
         '<br><br>可能原因：拼写不同 / 该专名在维基没有独立词条 / 网络被拦。' +
         '<br><br>💡 建议：<br>· 检查外文名拼写后重试；<br>· 点词条行「🔗 回填依据」手填真 URL；<br>· 网络问题请开代理或换渠道（Google Scholar / 百度学术 / CNKI）。';
       return;
     }
-    let extract = '';
-    try{ extract = await wikiExtract(api, title); }
-    catch(e){ extract = ''; }
-    const zhSuggest = (lang === 'zh') ? wikiCleanTitle(title) : title;
-    const brief = extract ? extract.slice(0, 300) : '';
-    const pageUrl = (lang === 'zh' ? 'https://zh.wikipedia.org/wiki/' : 'https://en.wikipedia.org/wiki/') + encodeURIComponent(title);
-    const msg = $('#gv-wiki-msg');
+    var title = page.title || zhName || foName;
+    var extract = page.extract || '';
+    var zhSuggest = (lang === 'zh') ? wikiCleanTitle(title) : (page.zhTitle || title);
+    var brief = extract ? extract.slice(0, 300) : '';
+    var pageUrl = (lang === 'zh' ? 'https://zh.wikipedia.org/wiki/' : 'https://en.wikipedia.org/wiki/') + encodeURIComponent(title);
+    var msg = $('#gv-wiki-msg');
     msg.className = 'alert i';
     msg.innerHTML =
       '<div style="font-size:14px;font-weight:600">' + esc(title) + ' <a href="' + esc(pageUrl) + '" target="_blank" rel="noopener" style="font-size:12px">打开真 URL ↗</a></div>' +
@@ -87,10 +127,12 @@ async function gvWikiLookup(t){
     const adopt = $('#gv-wiki-adopt');
     if(adopt) adopt.onclick = () => {
       t.zh = zhSuggest;
+      if(foName) t.foreign = foName;
       t.url = pageUrl;
       t.brief = brief;
       if(!t.tags) t.tags = [];
       if(t.tags.indexOf('维基查证') < 0) t.tags.push('维基查证');
+      t.updated = Date.now();
       saveGloss();
       glossLog('url', 'term:' + t.id, 'wiki', pageUrl);
       if(typeof renderGlossTable === 'function') renderGlossTable();
@@ -101,6 +143,7 @@ async function gvWikiLookup(t){
     const urlOnly = $('#gv-wiki-urlonly');
     if(urlOnly) urlOnly.onclick = () => {
       t.url = pageUrl;
+      t.updated = Date.now();
       saveGloss();
       glossLog('url', 'term:' + t.id, 'wiki-url', pageUrl);
       if(typeof renderGlossTable === 'function') renderGlossTable();
@@ -125,3 +168,4 @@ async function gvWikiLookup(t){
 window.gvWikiLookup = gvWikiLookup;
 window.wikiCleanTitle = wikiCleanTitle;
 window.wikiRelevant = wikiRelevant;
+window.wikiPage = wikiPage;

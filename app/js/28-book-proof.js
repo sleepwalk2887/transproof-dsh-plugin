@@ -18,6 +18,7 @@
     try { base = (typeof buildTransSystem === 'function') ? buildTransSystem() : ''; } catch(e){ base = ''; }
     return base + NL + NL +
       '【校对任务】下面给你一段「原文」和一段「译文」。请以校对者身份逐句核对，修正：漏译、增译、误译、术语不一致、标点格式、中式英语、逻辑关系等所有错误。' + NL +
+      '原则：只改确有错误的地方；没有把握的字句保留原译，不要为了改而改；人名地名用通行译名，不要凭空改名。' + NL +
       '输出严格按下面两段格式，不要加任何额外标题或解释：' + NL +
       '【修订译文】' + NL + '（修订后的译文全文）' + NL +
       '【批注】' + NL + '（每条一行，格式「- 问题描述」；若没有错误，只写「- 无」）';
@@ -29,10 +30,11 @@
     const ti = s.indexOf('【修订译文】');
     const ni = s.indexOf('【批注】');
     if(ti < 0){ return { text: s.trim(), notes: [] }; }
-    const text = (ni > ti ? s.slice(ti + 6, ni) : s.slice(ti + 6)).trim();
+    const tl = '【修订译文】'.length, nl = '【批注】'.length;
+    const text = (ni > ti ? s.slice(ti + tl, ni) : s.slice(ti + tl)).trim();
     let notes = [];
     if(ni >= 0){
-      const nseg = s.slice(ni + 4).trim();
+      const nseg = s.slice(ni + nl).trim();
       notes = nseg.split(NL).map(x => x.trim()).filter(x => x && x !== '- 无' && x !== '无');
     }
     return { text: text, notes: notes };
@@ -47,28 +49,42 @@
   }
 
   async function bookProofRun(){
+    if(typeof TS_RUNNING !== 'undefined' && TS_RUNNING){ toast('翻译/校对正在进行中，请勿重复点击', 'w'); return; }
+    let __bpOwn = false;
     try {
       const f = (typeof TS_FILES !== 'undefined') ? TS_FILES.src : null;
       if(!f || f.kind !== 'epub' || !f.chapters || !f.chapters.length){ toast('请先上传 EPUB 并完成整本翻译', 'e'); return; }
       if(!CFG.apiKey){ toast('请先在「设置」页配置 API Key', 'e'); return; }
+      __bpOwn = true;
+      if(typeof TS_RUNNING !== 'undefined') TS_RUNNING = true;
       const chs = f.chapters;
       const total = chs.length;
       const allNotes = [];
-      let done = 0;
+      const _bpst = bpState();
+      let startIdx = (typeof _bpst.proofDone === 'number' && _bpst.proofDone >= 0) ? (_bpst.proofDone + 1) : 0;
+      if(startIdx >= total) startIdx = 0;
+      let done = startIdx;
       const btn = $('#ts-btn-proof'); if(btn){ btn.disabled = true; }
       const auditOv = (typeof auditOv === 'function') ? auditOv() : undefined;
-      for(let i = 0; i < total; i++){
+      const MAXIN = (typeof CFG !== 'undefined' && CFG.maxInChars) ? CFG.maxInChars : 80000;
+      const MAXTOK = (typeof CFG !== 'undefined' && CFG.maxTok) ? CFG.maxTok : 16000;
+      for(let i = startIdx; i < total; i++){
         const c = chs[i];
         const src = (c._srcText || '').trim();
         const cur = (c.text || '').trim();
         if(!cur){ done++; continue; }
         bpProgress(i + 1, total, c.title || ('第' + (i + 1) + '章'));
         const sys = bpSys();
-        const user = '原文：' + NL + src.slice(0, 6000) + NL + NL + '译文：' + NL + cur.slice(0, 6000);
+        const user = '原文：' + NL + src.slice(0, MAXIN) + NL + NL + '译文：' + NL + cur.slice(0, MAXIN);
         try {
-          const raw = await callModelSimple(sys, user, 8000, undefined, auditOv);
+          const raw = await callModelSimple(sys, user, MAXTOK, undefined, auditOv);
           const pr = bpParse(raw);
-          if(pr.text){ c.text = pr.text; }
+          const nt = (pr.text || '').trim();
+          if(nt && nt.length >= Math.max(20, Math.floor(cur.length * 0.45))){
+            c.text = nt;
+          } else {
+            allNotes.push('第 ' + (i + 1) + ' 章（' + (c.title || '') + '）：校对返回偏短或为空（' + nt.length + ' / ' + cur.length + ' 字），已保留原译文');
+          }
           if(pr.notes.length){ pr.notes.forEach(nt => allNotes.push('第 ' + (i + 1) + ' 章（' + (c.title || '') + '）：' + nt.replace(/^- /, ''))); }
         } catch(e){
           toast('第 ' + (i + 1) + ' 章校对失败：' + (e && e.message ? e.message : '网络或接口错误'), 'e');
@@ -79,7 +95,11 @@
       }
       if(done === total){
         // 全部完成：合并修订译文 + 统一报告
-        TS_LAST_OUT = chs.map(x => (x.text || '').trim()).filter(Boolean).join(NL + NL);
+        TS_LAST_OUT = chs.map(x => {
+          const raw = (x.text || '').trim();
+          const b = (typeof extractTransText === 'function') ? extractTransText(raw) : null;
+          return b || raw;
+        }).filter(Boolean).join(NL + NL);
         const hint = $('#ts-outHint'); if(hint) hint.textContent = '逐章校对完成 · ' + total + ' 章 · 共 ' + allNotes.length + ' 条批注';
         const stat = $('#ts-runStat'); if(stat) stat.textContent = '✓';
         const bar = $('#ts-book-bar'); if(bar) bar.style.width = '100%';
@@ -97,6 +117,7 @@
     } catch(e){
       toast('逐章校对出错：' + (e && e.message ? e.message : e), 'e');
     } finally {
+      if(__bpOwn && typeof TS_RUNNING !== 'undefined') TS_RUNNING = false;
       const btn = $('#ts-btn-proof'); if(btn){ btn.disabled = false; }
     }
   }

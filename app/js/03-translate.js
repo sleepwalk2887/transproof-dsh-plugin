@@ -202,31 +202,66 @@ async function countBodyParagraphs(zipBytes){
   }catch(_){ return 0; }
 }
 
-/* ── 提取译文段 ── */
+/* ── 提取译文段（v4.59：逐行清扫，剔除所有「译文」标题与所有「译注」段；多章全文不再截断）── */
+function __trIsNoteHead(tr){
+  return /^#{1,4}\s*译\s*注/.test(tr) || /^\*\*[^*]{0,24}译\s*注[^*]*\*\*/.test(tr) || /^【译注/.test(tr) || /^⚠️\s*疑难/.test(tr);
+}
+function __trIsTitleHead(tr){
+  return /^#{1,4}\s*译\s*文\s*(?:[:：].*)?$/.test(tr) || /^\*\*\s*译\s*文\s*\*\*\s*(?:[:：].*)?$/.test(tr) || /^【译\s*文】\s*$/.test(tr);
+}
+function __trIsOtherHead(tr){
+  return /^#{1,4}\s/.test(tr) || /^\*\*[^*]{1,20}\*\*\s*$/.test(tr) || /^【[^】]{1,12}】\s*$/.test(tr);
+}
 function extractTransText(mdText){
-  const t = String(mdText || '').trim();
+  const t = String(mdText || '').replace(/\r\n/g, String.fromCharCode(10)).trim();
   if(!t) return null;
-  // 路径 A：模型守规矩，输出了 "# 译文" 或 "**译文**" 标题
-  const m = t.match(/(?:^|\n)(?:#{1,3}\s*译\s*文[^\n]*|\*\*译\s*文\*\*)\s*\n([\s\S]*?)(?=\n#{1,3}\s*译\s*注|\n\*\*?译\s*注|#\s*译注|\n*$)/);
-  if(m && m[1].trim()) return m[1].trim();
-  // 路径 B（回退）：模型没写标题，直接给了译文正文。
-  // 策略：把"从开头到译注段之前"的全文当译文（译注段之后的部分剔除）。
-  const noteStart = t.search(/(?:^|\n)(?:#{1,3}\s*译\s*注|\*\*译注|【译注)/);
-  let body = noteStart > 0 ? t.slice(0, noteStart) : t;
-  // 再兜一层：如果正文里有"---"分隔线后跟"译注建议"字样，也切掉
-  const hrIdx = body.search(/\n-{3,}\s*\n\s*(?:#|\*\*)?\s*译/);
-  if(hrIdx > 0) body = body.slice(0, hrIdx);
-  body = body.replace(/^(?:好的|以下是|翻译如下|译文如下)[^\n]*[:：]?\s*\n/, ''); // 去掉模型客套开场白
-  body = body.replace(/^\s*(?:#\s*|\*\*\s*)?译\s*文(?:\s*\*\*)?\s*[:：]?\s*\n/, ''); // 去掉可能残留的"译文"标题行（含粗体变体）
+  const lines = t.split(String.fromCharCode(10));
+  const out = [];
+  let inNote = false;
+  for(let i = 0; i < lines.length; i++){
+    const ln = lines[i];
+    const tr = ln.trim();
+    if(__trIsNoteHead(tr)){ inNote = true; continue; }
+    if(__trIsTitleHead(tr)){ inNote = false; continue; }
+    if(inNote){ if(__trIsOtherHead(tr)) inNote = false; else continue; }
+    out.push(ln);
+  }
+  let body = out.join(String.fromCharCode(10));
+  body = body.replace(/^(?:好的|以下是|翻译如下|译文如下)[^\n]*[:：]?\s*\n/, '');
   body = body.trim();
   return body || null;
 }
 function extractTransNotes(mdText){
-  const t = String(mdText || '');
-  // 兼容多种标题写法：# 译注建议 / ## 译注 / **译注建议** / 【译注建议】
-  const m = t.match(/(?:^|\n)(?:#{1,3}\s*译\s*注[^\n]*|\*\*译注[^*]*\*\*|【译注[^\]】]*】)\s*\n([\s\S]*?)(?=\n#{1,3}\s|\n\*\*[^*]{0,12}：|\n*$)/);
-  if(!m) return null;
-  return m[1].split(/\n/).map(s => s.trim().replace(/^[-*·]\s*/, '')).filter(Boolean);
+  const t = String(mdText || '').replace(/\r\n/g, String.fromCharCode(10));
+  if(!t) return null;
+  const lines = t.split(String.fromCharCode(10));
+  const arr = [];
+  let inNote = false;
+  for(let i = 0; i < lines.length; i++){
+    const tr = lines[i].trim();
+    if(__trIsNoteHead(tr)){ inNote = true; continue; }
+    if(!inNote) continue;
+    if(!tr) continue;
+    if(__trIsTitleHead(tr)){ inNote = false; continue; }
+    if(__trIsOtherHead(tr)){ inNote = false; continue; }
+    const s = tr.replace(/^[-*·]\s*/, '').replace(/^\d+[.、]\s*/, '').trim();
+    if(s && s !== '无' && s !== '- 无') arr.push(s);
+  }
+  return arr.length ? arr : null;
+}
+function collectAllTransNotes(){
+  const out = [];
+  const seen = {};
+  const add = (line) => { const s = String(line || '').trim(); if(!s || seen[s]) return; seen[s] = 1; out.push(s); };
+  let fromOut = null;
+  try { fromOut = (typeof TS_LAST_OUT !== 'undefined') ? extractTransNotes(TS_LAST_OUT) : null; } catch(e){ fromOut = null; }
+  (fromOut || []).forEach(add);
+  try {
+    if(typeof TS_FILES !== 'undefined' && TS_FILES.src && TS_FILES.src.chapters){
+      TS_FILES.src.chapters.forEach(c => { if(c && c._notes && c._notes.length) c._notes.forEach(add); });
+    }
+  } catch(e){}
+  return out;
 }
 
 /* ── 跑翻译 ── */
@@ -393,26 +428,69 @@ $('#ts-btn-export-md').onclick = () => {
   dl('译文_' + today() + '.md', TS_LAST_OUT, 'text/markdown');
 };
 
-/* ── 译注建议入库 ── */
-function tsShowNotesImport(){
-  const notes = extractTransNotes(TS_LAST_OUT);
-  if(!notes || !notes.length){ toast('译文里没有「# 译注建议」段，或本轮关了译注生成', 'e'); return; }
-  // 解析每条："中文（外文，备注）：类别=xxx，备注=yyy"
-  // 简化：提示用户选类型 + 确认；批量入术语库或词库
-  const parsed = notes.map(line => {
-    // 尝试多种格式
-    let m;
-    // 形式 A：人物 → 福柯（Michel Foucault，1926-1984）：人物；备注=法国哲学家
-    m = line.match(/^(.+?)\s*[→\-]\s*(.+?)：(.+?)$/);
-    if(m) return { raw: line, target: m[1].trim(), original: m[2].trim(), cat: m[3].trim() };
-    return { raw: line, target: line, original: '', cat: '' };
+/* ── 译注建议入库（v4.59：修字段颠倒 + 全章收集 + 去重）── */
+function tsParseNoteLine(line){
+  const hasCJK = s => /[\u4e00-\u9fff]/.test(s || '');
+  const stripLead = s => String(s || '').trim().replace(/^[-*·]\s*/, '').replace(/^\d+[.、]\s*/, '').trim();
+  const s = stripLead(line);
+  if(!s) return null;
+  let left = '', right = s;
+  const ai = s.indexOf('→');
+  const ai2 = (ai < 0) ? s.indexOf('->') : -1;
+  const cut = (ai >= 0) ? ai : ai2;
+  if(cut >= 0){ left = s.slice(0, cut).trim(); right = s.slice(cut + (ai >= 0 ? 1 : 2)).trim(); }
+  let namePart = right, meta = '';
+  const ci = right.search(/[：:]/);
+  if(ci > 0){ namePart = right.slice(0, ci).trim(); meta = right.slice(ci + 1).trim(); }
+  let zh = namePart, paren = '';
+  const pi = namePart.search(/[（(]/);
+  if(pi > 0){ zh = namePart.slice(0, pi).trim(); paren = namePart.slice(pi + 1).replace(/[)）]\s*$/, '').trim(); }
+  let foreign = '';
+  if(paren) foreign = paren.split(/[，,；;]/)[0].trim();
+  if(!foreign && left && /[A-Za-z]/.test(left)) foreign = left;
+  if(!hasCJK(zh) && hasCJK(left)){ const t = zh; zh = left; if(!foreign || !/[A-Za-z]/.test(foreign)) foreign = t; }
+  if(hasCJK(foreign) && !hasCJK(zh) && /[A-Za-z]/.test(zh)){ const t2 = zh; zh = foreign; foreign = t2; }
+  const pick = k => { const m = new RegExp(k + '\\s*[=＝]\\s*([^，,；;]+)').exec(meta); return m ? m[1].trim() : ''; };
+  const cat = pick('类别');
+  const note = pick('备注');
+  const dm = /建议入库\s*[=＝]\s*([^；;，,\s]+)/.exec(meta);
+  const dest = dm ? dm[1].trim() : '';
+  return { raw: line, zh: zh, foreign: foreign, cat: cat, note: note, dest: dest };
+}
+function tsImportNotes(parsed, dest){
+  let added = 0, skipped = 0;
+  (parsed || []).forEach(p => {
+    if(!p || !p.zh || !p.foreign){ skipped++; return; }
+    const hasCJK = s => /[\u4e00-\u9fff]/.test(s || '');
+    if(!hasCJK(p.zh)){ skipped++; return; }
+    const cat = ['人物','概念','著作','学派','机构','事件','其他'].indexOf(p.cat) >= 0 ? p.cat : ((typeof guessCat === 'function' ? guessCat(p.foreign, p.note || p.cat || '') : '') || '其他');
+    if(dest === 'terms'){
+      const k = p.foreign.toLowerCase();
+      const ex = TERMS.find(x => x && x.src && String(x.src).trim().toLowerCase() === k);
+      if(ex){ skipped++; return; }
+      TERMS.push({ src: p.foreign, dst: p.zh, cat: cat, note: p.note || '' });
+      added++;
+    } else {
+      const fk = (typeof fKey === 'function') ? fKey(p.foreign) : String(p.foreign).toLowerCase();
+      const ex = GLOSS.terms.find(t => t && t.foreign && ((typeof fKey === 'function' ? fKey(t.foreign) : String(t.foreign).toLowerCase()) === fk));
+      if(ex){ skipped++; return; }
+      GLOSS.terms.push({ zh: p.zh, foreign: p.foreign, aliases: [], type: cat || '概念', tags: ['译注建议'], status: 'pending', recommend: 'rec', note: p.note || '', sources: [], occurrences: [], id: GID++, url: '', created: Date.now(), updated: Date.now() });
+      added++;
+    }
   });
+  return { added: added, skipped: skipped };
+}
+function tsShowNotesImport(){
+  const notes = collectAllTransNotes();
+  if(!notes.length){ toast('译文里没有「译注建议」段，或本轮关了译注生成', 'e'); return; }
+  const parsed = notes.map(tsParseNoteLine).filter(p => p && (p.zh || p.foreign));
+  if(!parsed.length){ toast('没有解析到可入库的译注条目', 'e'); return; }
   modal('译注建议入库（' + parsed.length + ' 条）— 勾选要入库的，再选目的地', [
     '<div style="max-height:340px;overflow:auto;border:1px solid var(--bd);border-radius:8px">',
     parsed.map((p, i) => '<label style="display:flex;gap:8px;padding:6px 10px;border-bottom:1px solid var(--bd)">' +
       '<input type="checkbox" data-ni="' + i + '" checked style="width:auto">' +
-      '<div style="flex:1;font-size:12.5px"><b>' + esc(p.target) + '</b>' + (p.original ? ' <span style="color:var(--tx3)">（' + esc(p.original) + '）</span>' : '') +
-      (p.cat ? '<div style="color:var(--tx3);font-size:11.5px">' + esc(p.cat) + '</div>' : '') + '</div></label>').join(''),
+      '<div style="flex:1;font-size:12.5px"><b>' + esc(p.zh) + '</b>' + (p.foreign ? ' <span style="color:var(--tx3)">（' + esc(p.foreign) + '）</span>' : '') +
+      (p.cat || p.note ? '<div style="color:var(--tx3);font-size:11.5px">' + esc([p.cat ? ('类别：' + p.cat) : '', p.note ? ('备注：' + p.note) : '', p.dest ? ('建议入库：' + p.dest) : ''].filter(Boolean).join(' · ')) + '</div>' : '') + '</div></label>').join(''),
     '</div>',
     '<div style="display:flex;gap:8px;margin-top:12px;align-items:center">' +
       '<label><input type="radio" name="ts-impdest" value="terms" checked style="width:auto"> 入术语库（src/dst 形式）</label>' +
@@ -426,27 +504,17 @@ function tsShowNotesImport(){
   $('#ts-notes-ok').onclick = () => {
     const dest = document.querySelector('input[name="ts-impdest"]:checked').value;
     const picks = Array.from(document.querySelectorAll('[data-ni]:checked')).map(c => parsed[+c.dataset.ni]);
-    let added = 0;
-    picks.forEach(p => {
-      if(dest === 'terms'){
-        if(!p.target) return;
-        // 已存在则跳过
-        const ex = TERMS.find(x => x.src.toLowerCase() === p.target.toLowerCase() || x.dst === p.target);
-        if(ex) return;
-        TERMS.push({ src: p.original || '?', dst: p.target, cat: guessCat('', p.cat || '') || '其他', note: p.cat || '' });
-        added++;
-      } else {
-        if(!p.target || !p.original || p.original === '?') return;
-        const ex = GLOSS.terms.find(t => t.zh === p.target && t.foreign === p.original);
-        if(ex) return;
-        GLOSS.terms.push({ zh: p.target, foreign: p.original, aliases: [], type: '概念', tags: [], status: 'pending', recommend: 'rec', note: p.cat || '', sources: [], occurrences: [], id: GID++ });
-        added++;
-      }
-    });
+    const rr = tsImportNotes(picks, dest);
     save(LS.terms, TERMS); renderTerms();
     saveGloss(); renderGloss();
     closeModal();
-    toast('✓ 已入' + (dest==='terms'?'术语库':'专有译词库') + '：' + added + ' 条');
+    toast('✓ 已入' + (dest==='terms'?'术语库':'专有译词库') + '：新增 ' + rr.added + ' 条' + (rr.skipped ? '，跳过 ' + rr.skipped + ' 条重复/不完整' : ''));
   };
 }
 $('#ts-btn-notes').onclick = tsShowNotesImport;
+window.extractTransText = extractTransText;
+window.extractTransNotes = extractTransNotes;
+window.collectAllTransNotes = collectAllTransNotes;
+window.tsParseNoteLine = tsParseNoteLine;
+window.tsImportNotes = tsImportNotes;
+window.tsShowNotesImport = tsShowNotesImport;

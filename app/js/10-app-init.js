@@ -195,6 +195,7 @@ showSplash();
   applyTheme();
   renderThemeUI();
   if(ACCENT) applyAccent(ACCENT);
+  try { if(typeof repairInvertedLexicon === 'function'){ const __rn = repairInvertedLexicon(); if(__rn) console.log('已纠正颠倒词条 ' + __rn + ' 条'); } } catch(e){}
   renderTerms();
   renderDataStat();
   updateDot();

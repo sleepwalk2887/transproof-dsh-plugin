@@ -775,3 +775,42 @@ $('#g-b-del').onclick = () => {
   GLOSS.terms = GLOSS.terms.filter(t => !G_SEL.has(t.id));
   saveGloss(); G_SEL.clear(); renderGloss(); toast('已删除');
 };
+
+
+/* ═══════════ v4.59：修复历史上「译注入库」把 zh/foreign 写反的条目 ═══════════ */
+function repairInvertedLexicon(){
+  let n = 0;
+  const hasCJK = s => /[\u4e00-\u9fff]/.test(String(s || ''));
+  const stripParen = s => { const t = String(s || ''); const i = t.search(/[（(]/); return (i > 0 ? t.slice(0, i) : t).trim(); };
+  if(typeof GLOSS !== 'undefined' && GLOSS && Array.isArray(GLOSS.terms)){
+    GLOSS.terms.forEach(t => {
+      if(!t || !t.zh || !t.foreign) return;
+      if(!hasCJK(t.zh) && /[A-Za-z]/.test(t.zh) && hasCJK(t.foreign)){
+        const oldZh = t.zh;
+        t.zh = stripParen(t.foreign);
+        t.foreign = stripParen(oldZh);
+        if(!Array.isArray(t.tags)) t.tags = [];
+        if(t.tags.indexOf('已纠偏') < 0) t.tags.push('已纠偏');
+        t.updated = Date.now();
+        n++;
+      }
+    });
+  }
+  if(typeof TERMS !== 'undefined' && Array.isArray(TERMS)){
+    TERMS.forEach(x => {
+      if(!x || !x.src || !x.dst) return;
+      if(hasCJK(x.src) && !hasCJK(x.dst) && /[A-Za-z]/.test(x.dst)){
+        const oldSrc = x.src;
+        x.src = stripParen(x.dst);
+        x.dst = stripParen(oldSrc);
+        n++;
+      }
+    });
+  }
+  if(n){
+    try { if(typeof saveGloss === 'function') saveGloss(); } catch(e){}
+    try { if(typeof save === 'function' && typeof LS !== 'undefined') save(LS.terms, TERMS); } catch(e){}
+  }
+  return n;
+}
+window.repairInvertedLexicon = repairInvertedLexicon;

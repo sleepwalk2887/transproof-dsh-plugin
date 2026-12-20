@@ -533,13 +533,43 @@ $('#btn-notes').onclick = showNotesModal;
    ② 一词多译：扫描定稿中「中文（外文）/ 外文（中文）」标注，
       揪出同一个外文词被译成多种中文的情况。
    纯本地字符串比对，不调用 AI，不花 token。 */
+/* v4.59：取一组字符串的最长公共后缀（剥掉「法国哲学家卢梭」这类吞进来的前文） */
+function commonSuffixOf(list){
+  const arr = (list || []).map(x => String(x || '')).filter(Boolean);
+  if(!arr.length) return '';
+  let s = arr[0];
+  for(let i = 1; i < arr.length; i++){
+    const a = s, b = arr[i];
+    let k = 0;
+    const lim = Math.min(a.length, b.length);
+    while(k < lim && a.charAt(a.length - 1 - k) === b.charAt(b.length - 1 - k)) k++;
+    s = a.slice(a.length - k);
+    if(!s) break;
+  }
+  return s;
+}
+/* 判断位置 idx 是否在未闭合的括号里（向前扫到行首或 300 字符） */
+function insideBracketAt(s, idx){
+  let depth = 0;
+  for(let i = idx - 1; i >= 0 && i >= idx - 300; i--){
+    const ch = s.charAt(i);
+    if(ch === String.fromCharCode(10)){ if(depth === 0) break; continue; }
+    if(ch === '）' || ch === ')') depth++;
+    else if(ch === '（' || ch === '('){ if(depth === 0) return true; depth--; }
+  }
+  return false;
+}
 function termAudit(text, srcText){
   const t = String(text || '');
   const s = String(srcText || '').toLowerCase();
   const used = [], conflict = [], multi = [];
+  const __seenT = {};
   TERMS.forEach(term => {
     const src = (term.src || '').trim(), dst = (term.dst || '').trim();
     if(!dst) return;
+    const __kk = src.toLowerCase() + '|' + dst;
+    if(__seenT[__kk]) return;
+    __seenT[__kk] = 1;
     if(t.indexOf(dst) >= 0){ used.push(term); return; }          // 已按术语库统一
     const inSrc = src && s && s.indexOf(src.toLowerCase()) >= 0;
     if(inSrc){ if(typeof waiverHas === 'function' && waiverHas('term', src)) return; conflict.push(term); }  // 原文用了、定稿没用术语库译法
@@ -559,7 +589,14 @@ function termAudit(text, srcText){
   };
   collect(new RegExp('(' + zh + ')[（(]\\s*(' + en + ')\\s*[)）]', 'g'), 2, 1);
   collect(new RegExp('(' + en + ')[（(]\\s*(' + zh + ')\\s*[)）]', 'g'), 1, 2);
-  Object.values(map).forEach(v => { if(v.cn.size >= 2){ if(typeof waiverHas === 'function' && waiverHas('term', v.word)) return; multi.push({ word: v.word, cn: [...v.cn] }); } });
+  Object.values(map).forEach(v => {
+    let cnArr = [...v.cn];
+    if(cnArr.length > 1){
+      const cs = commonSuffixOf(cnArr);
+      if(cs.length >= 2) cnArr = [cs];
+    }
+    if(cnArr.length >= 2){ if(typeof waiverHas === 'function' && waiverHas('term', v.word)) return; multi.push({ word: v.word, cn: cnArr }); }
+  });
   return { used, conflict, multi, termTotal: TERMS.length };
 }
 
@@ -1486,7 +1523,10 @@ $('#modal').onclick = e => { if(e.target.id === 'modal') $('#modal').classList.r
    （术语库行 / 词库行 / 决策面板），AI 判 正确/存疑/错误 + 给建议译法，
    采纳与否由你拍板——AI 只报告不动手。判定依据来源：(待补充：判定依据来源) */
 const VERIFY_SYS = '你是术语收录核查员。给定一组「原文词 → 已收录译法」，逐条判定这条收录是否正确。' +
-  '判定标准：译法是否为该词在此类别/语境下通行、准确的中文对应；宁可存疑，不硬判；绝不编造出处。' +
+  '判定标准：①只有译法明显张冠李戴（把甲译成乙）、拼写错误或完全不是该词的中文对应时才判 bad；' +
+  '②同一外文名存在多种通行音译（如 福柯/傅柯）属正常差异，判 doubt 或 ok，不判 bad；' +
+  '③没有十足把握一律判 doubt，不能凭「少见」判错；④绝不编造出处；' +
+  '⑤suggest 只在确定有更通行译法时填写，否则空字符串。' +
   '只输出 JSON 数组，每项：{"i":序号,"verdict":"ok|doubt|bad","reason":"≤40字依据","suggest":"更通行的译法，没有就空字符串","conf":"high|mid|low"}。';
 async function verifyEntries(items, btn){
   if(!CFG.apiKey){ toast('先去「设置」填好模型 Key 再核查', 'w'); return null; }
@@ -1754,9 +1794,13 @@ function proNounAudit(outText, srcText){
   Object.keys(bind).forEach(k => {
     const s = bind[k];
     if(s.size > 1){
-      if(typeof waiverHas === 'function' && waiverHas('noun', k)) return;
-      const v = [...s];
-      F.push({ t: '同名异译', ev: v.join(' / '), d: '同一原文名「' + k + '」在译文里对应 ' + s.size + ' 种不同译法', sugg: v, fixable: true });
+      let v = [...s];
+      const cs = commonSuffixOf(v);
+      if(cs.length >= 2) v = [cs];
+      if(v.length > 1){
+        if(typeof waiverHas === 'function' && waiverHas('noun', k)) return;
+        F.push({ t: '同名异译', ev: v.join(' / '), d: '同一原文名「' + k + '」在译文里对应 ' + v.length + ' 种不同译法', sugg: v, fixable: true });
+      }
     }
   });
   // ② 疑似未译：原文明有的外文多词专名，译文里仍是裸原文（且不在括号里）
@@ -1765,8 +1809,7 @@ function proNounAudit(outText, srcText){
     const srcL = new Set((srcText.match(bareRe) || []).map(nz));
     const bare = {}; let mm;
     while((mm = bareRe.exec(outText))){
-      const before = outText[mm.index - 1] || '';
-      if(before === '（' || before === '(') continue;
+      if(insideBracketAt(outText, mm.index)) continue;
       bare[mm[1]] = (bare[mm[1]] || 0) + 1;
     }
     Object.keys(bare).forEach(k => {
