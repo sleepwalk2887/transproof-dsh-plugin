@@ -375,6 +375,7 @@ $('#btn-wipe').onclick = () => {
   if(!confirm('将清除 API Key、术语库、偏好、历史、翻译记忆、项目进度等全部本地数据。此操作不可撤销。确定继续？')) return;
   ALL_KEYS.forEach(k => localStorage.removeItem(k));
   // 刷新让所有模块从（已清空的）localStorage 重新初始化，避免内存残留数据被静默写回
+  try{ if(typeof fvClearAll === 'function') fvClearAll(); }catch(e){}
   toast('已清除全部数据，即将刷新…');
   setTimeout(() => location.reload(), 600);
 };

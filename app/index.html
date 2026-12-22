@@ -1750,6 +1750,7 @@ Entfremdung | 异化 | 马克思；与 Verfremdung「间离」区分"></textarea
         <tr><td><b>🔍 逐章校对 + 术语铁律 + 体检整合（v4.58 新）</b></td><td>整本翻译后可「逐章校对」出统一批注报告（不再整篇截断）；校对完成后自动强制改正禁用译法/术语表未译词；标点·书名号对账并入体检中心；抽样质检按钮修复</td></tr>
         <tr><td><b>🧹 译文提取/译注/体检/查证修复（v4.59 新）</b></td><td>送校对与逐章校对不再丢章/截断；译注建议入库不再颠倒+去重；体检不再把正确人名地名误报成同名异译/漏译；AI 核验不轻易判错；维基查证先精确查再搜，词不对题减少</td></tr>
         <tr><td><b>📄 套模板出 Word / PDF（v4.60 新）</b></td><td>翻译或校对完成后点「按模板生成 Word / PDF」：导入一份 .docx 样例，照抄它的字体、字号、行距、页边距等格式，把译文生成新的 Word 或 PDF；只改外观不改文字，导出前自动校验文字完整不丢段</td></tr>
+        <tr><td><b>🛡 原文件保险库（v4.61 新）</b></td><td>上传的 EPUB / Word 原文件与任务快照自动存入浏览器 IndexedDB，刷新、更新、断网后「恢复上次任务」不再丢原文件；大书超出本地存储配额也能恢复（仍只在你这台电脑本地，不上传服务器）</td></tr>
                 </tbody>
       </table>
       <div class="alert i" style="margin-top:12px">
@@ -1913,6 +1914,7 @@ Entfremdung | 异化 | 马克思；与 Verfremdung「间离」区分"></textarea
           <tr><td><b>近期</b></td><td><b>逐章校对 + 术语铁律</b>：整本逐章校对出统一报告 + 校对后术语强制改正 + 标点对账进体检中心 + 抽样质检修复</td><td>✅ 已上线（v4.58.0）</td></tr>
           <tr><td><b>近期</b></td><td><b>译文提取/译注/体检/查证修复</b>：送校对不丢段 + 译注入库方向修正 + 体检误报修复 + 维基精确查证</td><td>✅ 已上线（v4.59.0）</td></tr>
           <tr><td><b>近期</b></td><td><b>套模板导出 Word / PDF</b>：样例 .docx 识别字体/字号/行距/页边距 → 译文按同格式生成 .docx 与 .pdf；导出前文字完整性校验</td><td>✅ 已上线（v4.60.0）</td></tr>
+          <tr><td><b>近期</b></td><td><b>原文件保险库</b>：上传的原文件与任务快照存入 IndexedDB，刷新/更新后恢复原文件（_epub/_zipBytes 补回），不再丢工作</td><td>✅ 已上线（v4.61.0）</td></tr>
                     <tr><td><b>云端版</b></td><td><b>改动留痕、可回溯</b>：每次重要校对留下不可篡改的备份点，谁改了什么、当时发生了什么都能查，不再靠猜</td><td>规划中</td></tr>
         </tbody>
       </table>
@@ -1972,5 +1974,6 @@ Entfremdung | 异化 | 马克思；与 Verfremdung「间离」区分"></textarea
 <script src="js/26-waiver.js"></script>
 <script src="js/27-layered-review.js"></script>
 <script src="js/29-format-export.js"></script>
+<script src="js/30-file-vault.js"></script>
 </body>
 </html>

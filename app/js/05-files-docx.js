@@ -626,7 +626,7 @@ function renderFileBar(side){
 
   const x = document.createElement('button');
   x.className = 'btn x'; x.textContent = '✕ 清除';
-  x.onclick = () => { __TP_FILES[side] = null; renderFileBar(side); $('#'+side).value = ''; saveTask(); };
+  x.onclick = () => { __TP_FILES[side] = null; renderFileBar(side); $('#'+side).value = ''; if(typeof fvDelFile === 'function') fvDelFile(side); saveTask(); };
   bar.appendChild(x);
 
   // 3.1 文档模式勾选框联动：仅 dst 侧 docx 可用
@@ -764,6 +764,7 @@ async function onFileChosen(side, file){
     // 默认回填"全部"
     fillFromChapter(side, -1);
     toast('已解析：'+data.chapters.length+' 章节，'+data.fullText.length+' 字'+((data.notes && data.notes.length) ? ' · 注释 '+data.notes.length+' 条' : ''));
+    if(typeof fvPutFile === 'function') await fvPutFile(side, file);
     saveTask();
   }catch(err){
     renderFileBar(side);
@@ -775,7 +776,12 @@ async function onFileChosen(side, file){
 const LS_TASK = 'tp.task';
 function fileSnap(f){
   if(!f) return null;
-  return { kind:f.kind, fileName:f.fileName, chapters:f.chapters, fullText:f.fullText, hasImages:f.hasImages, _chapterIdx:f._chapterIdx, scanReport:f.scanReport || null, notes:f.notes || [] };
+  var chs = (f.chapters || []).map(function(c){
+    var o = {};
+    for(var k in c){ if(k === '_xhtml') continue; o[k] = c[k]; }
+    return o;
+  });
+  return { kind:f.kind, fileName:f.fileName, chapters:chs, fullText:f.fullText, hasImages:f.hasImages, _chapterIdx:f._chapterIdx, scanReport:f.scanReport || null, notes:f.notes || [] };
 }
 function saveTask(){
   try{
@@ -788,9 +794,15 @@ function saveTask(){
       t: Date.now()
     };
     const has = snap.work.src || snap.work.dst || snap.work.extra || snap.trans.src || snap.work.out || snap.files.src || snap.files.dst || snap.files.tsSrc || snap.pipe;
-    if(has) localStorage.setItem(LS_TASK, JSON.stringify(snap));
-    else localStorage.removeItem(LS_TASK);
-  }catch(e){ /* localStorage 满或隐私模式：静默失败 */ }
+    if(has){
+      if(typeof fvSaveTask === 'function') fvSaveTask(snap);
+      try{ localStorage.setItem(LS_TASK, JSON.stringify(snap)); }
+      catch(e){ if(typeof console !== 'undefined') console.warn('localStorage 配额不足，已转存 IndexedDB 保险库'); }
+    } else {
+      localStorage.removeItem(LS_TASK);
+      if(typeof fvDeleteTask === 'function') fvDeleteTask();
+    }
+  }catch(e){ /* localStorage 满或隐私模式：由 IndexedDB 保险库兜底 */ }
 }
 function restoreTask(s){
   if(!s) return;
@@ -818,12 +830,20 @@ function restoreTask(s){
   if(s.page){ const b = document.querySelector('nav button[data-page="'+s.page+'"]'); if(b) b.click(); }
   saveTask();
   if(typeof syncOutView === 'function') syncOutView(); // v4.30.0：恢复结果后同步刷新视图切换条
+  if(typeof fvHydrateRestored === 'function') fvHydrateRestored();
 }
-function promptResumeTask(){
+async function promptResumeTask(){
   try{
+    let s = null;
     const raw = localStorage.getItem(LS_TASK);
-    if(!raw) return;
-    const s = JSON.parse(raw);
+    if(raw){ try{ s = JSON.parse(raw); }catch(e){ s = null; } }
+    if(typeof fvLoadTask === 'function'){
+      try{
+        const bs = await fvLoadTask();
+        if(bs && (!s || (bs.t || 0) > (s.t || 0))) s = bs;
+      }catch(e){}
+    }
+    if(!s) return;
     const has = (s.work && (s.work.src||s.work.dst||s.work.out)) || (s.trans && (s.trans.src||s.trans.out)) || (s.files && (s.files.src||s.files.dst||s.files.tsSrc));
     if(!has) return;
     const fname = ((s.files && (s.files.src||s.files.tsSrc||s.files.dst)) || {}).fileName || '';
@@ -832,7 +852,7 @@ function promptResumeTask(){
       '<div style="display:flex;gap:8px;margin-top:14px"><button class="btn pri" id="resume-yes">✅ 恢复上次任务</button><button class="btn gray" id="resume-no">忽略，重新开始</button></div>'
     ].join(''));
     $('#resume-yes').onclick = () => { restoreTask(s); closeModal(); toast('已恢复上次任务'); };
-    $('#resume-no').onclick = () => { localStorage.removeItem(LS_TASK); closeModal(); };
+    $('#resume-no').onclick = () => { localStorage.removeItem(LS_TASK); if(typeof fvDeleteTask === 'function') fvDeleteTask(); closeModal(); };
   }catch(e){}
 }
 

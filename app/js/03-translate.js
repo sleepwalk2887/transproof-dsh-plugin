@@ -47,6 +47,7 @@ function tsOnSrcFile(file){
     $('#ts-src').value = data.fullText;
     $('#ts-srcStat').textContent = '已解析：' + data.chapters.length + ' 章节 / ' + data.fullText.length + ' 字';
     toast('已解析：' + data.chapters.length + ' 章节，' + data.fullText.length + ' 字');
+    if(typeof fvPutFile === 'function') await fvPutFile('tsSrc', file);
     saveTask();
   }).catch(err => {
     bar.innerHTML = '';
@@ -61,7 +62,7 @@ function tsRenderSrcBar(){
   bar.style.display = 'flex';
   bar.innerHTML = '<span class="fb-name">' + esc(f.fileName) + '</span><span class="fb-meta">' + kindLabel(f.kind) + ' · ' + f.chapters.length + ' 章节</span><button class="btn x" id="ts-srcX">✕</button>';
   bar.classList.add('has-file');
-  $('#ts-srcX').onclick = () => { TS_FILES.src = null; tsRenderSrcBar(); $('#ts-src').value = ''; saveTask(); };
+  $('#ts-srcX').onclick = () => { TS_FILES.src = null; tsRenderSrcBar(); $('#ts-src').value = ''; if(typeof fvDelFile === 'function') fvDelFile('tsSrc'); saveTask(); };
   // 章节下拉
   const sel = $('#ts-srcChapterSel');
   if(f.chapters.length > 1){
@@ -342,7 +343,7 @@ $('#ts-btn-stop').onclick = () => { if(TS_ABORT) TS_ABORT.abort(); toast('已中
 $('#ts-btn-collections').onclick = () => openCollectionPicker();
 $('#ts-srcUpload').onclick = () => $('#ts-srcFile').click();
 $('#ts-srcFile').onchange = e => { tsOnSrcFile(e.target.files[0]); e.target.value = ''; };
-$('#ts-srcClear').onclick = () => { TS_FILES.src = null; tsRenderSrcBar(); $('#ts-src').value = ''; saveTask(); };
+$('#ts-srcClear').onclick = () => { TS_FILES.src = null; tsRenderSrcBar(); $('#ts-src').value = ''; if(typeof fvDelFile === 'function') fvDelFile('tsSrc'); saveTask(); };
 $('#ts-prompt').onchange = tsRenderPromptMeta;
 // 初始化 Prompt 下拉
 setTimeout(tsRenderPromptOptions, 150);
