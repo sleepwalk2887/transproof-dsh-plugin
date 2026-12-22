@@ -774,6 +774,7 @@ header::before{content:"";position:absolute;top:0;left:0;right:0;height:4px;z-in
     <span class="tb-g"><span class="tb-cap">📥 文档</span>
       <button class="btn sm" id="btn-docout" style="display:none;background:rgba(63,185,80,.12);border-color:var(--ok)" title="下载校对后的完整 Word 文档：图片与排版原样保留，仅文字被替换">📥 下载校对后文档</button>
       <button class="btn sm" id="btn-trackdoc" style="display:none;background:rgba(63,185,80,.12);border-color:var(--ok)" title="导回原文档并保留排版，改动以 Word「修订痕迹」标出（删除线旧文 + 下划线新文），在 Word 审阅页可一键接受/拒绝（v4.23.0）">📝 导回 Word（修订模式）</button>
+      <button class="btn sm" id="btn-docfmt" title="套用样例 .docx 的字体/字号/行距/页边距等格式，把译文生成新 Word 或 PDF（只改外观，文字完整保留）">📄 按模板生成 Word / PDF</button>
     </span>
   </div>
 
@@ -1169,6 +1170,7 @@ Entfremdung | 异化 | 马克思；与 Verfremdung「间离」区分"></textarea
         <button class="btn sm" id="ts-btn-export-md">📤 导出 Markdown</button>
         <button class="btn gray sm" id="ts-btn-notes">📑 提取译注入库</button>
         <button class="btn gray sm" id="ts-btn-img" title="从译文提取关键词，为文章检索配图">🔍 配图</button>
+        <button class="btn gray sm" id="ts-btn-docfmt" title="套用样例 .docx 的格式，把翻译译文生成新 Word 或 PDF（只改外观，文字完整保留）">📄 套模板出 Word / PDF</button>
       </div>
     </div>
   </div>
@@ -1450,6 +1452,18 @@ Entfremdung | 异化 | 马克思；与 Verfremdung「间离」区分"></textarea
       <div style="font-size:12.5px;color:var(--tx2);margin-bottom:10px">已存 <b id="tm-count">0 条</b> 句对。校对完成后自动学习「原文句 → 定稿句」；下次遇到完全相同的句子，AI 会原样保留定稿、跳过重翻。</div>
       <div style="display:flex;gap:8px;margin-bottom:10px"><button class="btn gray sm" id="tm-clear">清空记忆</button></div>
       <div id="tm-list" style="max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:6px"></div>
+    </div>
+  </div>
+
+  <div class="card" id="fmt-card">
+    <h3>文档导出格式模板 <span class="hint">导入一份 .docx 样例，照它的字体/字号/行距/页边距生成译文的 Word 或 PDF</span></h3>
+    <div class="body">
+      <div id="fmt-set-info" style="margin-bottom:10px"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <input type="file" id="fmt-set-file" accept=".docx" style="max-width:260px">
+        <button class="btn gray sm" id="fmt-set-clear">清除模板</button>
+      </div>
+      <div style="font-size:12px;color:var(--tx3);margin-top:8px">模板只复制格式，不带入样例里的文字和图片；没有模板时用默认 A4 / 宋体 10.5 磅格式。</div>
     </div>
   </div>
 
@@ -1735,6 +1749,7 @@ Entfremdung | 异化 | 马克思；与 Verfremdung「间离」区分"></textarea
         <tr><td><b>🐛 暂停续写修复（v4.57.1 新）</b></td><td>修复校对「暂停」时报错 lastFull is not defined，暂停后可按「▶ 继续」续写</td></tr>
         <tr><td><b>🔍 逐章校对 + 术语铁律 + 体检整合（v4.58 新）</b></td><td>整本翻译后可「逐章校对」出统一批注报告（不再整篇截断）；校对完成后自动强制改正禁用译法/术语表未译词；标点·书名号对账并入体检中心；抽样质检按钮修复</td></tr>
         <tr><td><b>🧹 译文提取/译注/体检/查证修复（v4.59 新）</b></td><td>送校对与逐章校对不再丢章/截断；译注建议入库不再颠倒+去重；体检不再把正确人名地名误报成同名异译/漏译；AI 核验不轻易判错；维基查证先精确查再搜，词不对题减少</td></tr>
+        <tr><td><b>📄 套模板出 Word / PDF（v4.60 新）</b></td><td>翻译或校对完成后点「按模板生成 Word / PDF」：导入一份 .docx 样例，照抄它的字体、字号、行距、页边距等格式，把译文生成新的 Word 或 PDF；只改外观不改文字，导出前自动校验文字完整不丢段</td></tr>
                 </tbody>
       </table>
       <div class="alert i" style="margin-top:12px">
@@ -1897,6 +1912,7 @@ Entfremdung | 异化 | 马克思；与 Verfremdung「间离」区分"></textarea
           <tr><td><b>近期</b></td><td><b>整本翻译修复</b>：翻译完成后自动显示动作栏 + 全文写入译文（可送校对/导出）+ EPUB 直接下载</td><td>✅ 已上线（v4.57.1）</td></tr>
           <tr><td><b>近期</b></td><td><b>逐章校对 + 术语铁律</b>：整本逐章校对出统一报告 + 校对后术语强制改正 + 标点对账进体检中心 + 抽样质检修复</td><td>✅ 已上线（v4.58.0）</td></tr>
           <tr><td><b>近期</b></td><td><b>译文提取/译注/体检/查证修复</b>：送校对不丢段 + 译注入库方向修正 + 体检误报修复 + 维基精确查证</td><td>✅ 已上线（v4.59.0）</td></tr>
+          <tr><td><b>近期</b></td><td><b>套模板导出 Word / PDF</b>：样例 .docx 识别字体/字号/行距/页边距 → 译文按同格式生成 .docx 与 .pdf；导出前文字完整性校验</td><td>✅ 已上线（v4.60.0）</td></tr>
                     <tr><td><b>云端版</b></td><td><b>改动留痕、可回溯</b>：每次重要校对留下不可篡改的备份点，谁改了什么、当时发生了什么都能查，不再靠猜</td><td>规划中</td></tr>
         </tbody>
       </table>
@@ -1955,5 +1971,6 @@ Entfremdung | 异化 | 马克思；与 Verfremdung「间离」区分"></textarea
 <script src="js/25-sample-qa.js"></script>
 <script src="js/26-waiver.js"></script>
 <script src="js/27-layered-review.js"></script>
+<script src="js/29-format-export.js"></script>
 </body>
 </html>
