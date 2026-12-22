@@ -158,6 +158,14 @@ function renderTerms(){
   );
   $('#termCount').textContent = TERMS.length + ' 条' + (list.length !== TERMS.length ? '（筛选出 ' + list.length + '）' : '');
   const w = $('#termWarn'); if(w) w.style.display = TERMS.length ? 'none' : 'inline';
+  const bn = $('#termBadNotice');
+  if(bn){
+    if(typeof TP_BAD_TERMS !== 'undefined' && TP_BAD_TERMS.length){
+      const exs = TP_BAD_TERMS.slice(0,3).map(t => esc(String(t.src||'')) + ' → ' + esc(String(t.dst||''))).join('；');
+      bn.innerHTML = '⚠️ 已自动隔离 ' + TP_BAD_TERMS.length + ' 条异常术语（括号不配对、只有标点或太长，会把译文改坏），不会参与翻译和校对。例：' + exs;
+      bn.style.display = 'block';
+    } else bn.style.display = 'none';
+  }
   if(!list.length){
     tb.innerHTML = '<tr><td colspan="5"><div class="empty">' + (TERMS.length ? '没有匹配的术语' : '术语库还是空的 — 在上方批量粘贴，或点「＋ 新增一行」') + '</div></td></tr>';
     return;
@@ -174,7 +182,18 @@ function renderTerms(){
   tb.querySelectorAll('tr').forEach(tr => {
     const i = +tr.dataset.i;
     tr.querySelectorAll('[data-k]').forEach(el => {
-      el.onchange = () => { TERMS[i][el.dataset.k] = el.value.trim(); save(LS.terms, TERMS); };
+      el.onchange = () => {
+        const nv = el.value.trim();
+        const old = TERMS[i][el.dataset.k];
+        TERMS[i][el.dataset.k] = nv;
+        const danger = String(nv).length > 300 || String(nv).indexOf(String.fromCharCode(10)) >= 0 || !termParensOK(nv) || (TERMS[i].src && TERMS[i].dst && !termIsSane(TERMS[i]));
+        if(danger){
+          TERMS[i][el.dataset.k] = old; el.value = old;
+          toast('这条没有改：括号要配对、不能换行，原文和译文都要有文字', 'e');
+          return;
+        }
+        save(LS.terms, TERMS); renderTerms();
+      };
     });
     tr.querySelector('[data-del]').onclick = () => {
       TERMS.splice(i, 1); save(LS.terms, TERMS); renderTerms();
@@ -208,17 +227,20 @@ $('#btn-term-new').onclick = () => {
 $('#btn-term-add').onclick = () => {
   const lines = $('#termPaste').value.split('\n').map(s => s.trim()).filter(Boolean);
   if(!lines.length){ toast('请先粘贴内容'); return; }
-  let n = 0;
+  let n = 0, bad = 0;
   lines.forEach(line => {
     const p = line.split(/[|\t]/).map(s => s.trim());
-    if(!p[0] || !p[1]) return;
+    if(!p[0] || !p[1]){ bad++; return; }
+    const note = p[2] || '';
+    const cand = { src:p[0], dst:p[1], cat:p[3] || guessCat(p[0], note), note:note };
+    if(typeof termIsSane === 'function' && !termIsSane(cand)){ bad++; return; }
     const ex = TERMS.find(t => t.src.toLowerCase() === p[0].toLowerCase());
     if(ex){ ex.dst = p[1]; if(p[2]) ex.note = p[2]; }
-    else TERMS.push({ src:p[0], dst:p[1], cat:p[3] || guessCat(p[0], p[2] || ''), note:p[2] || '' });
+    else TERMS.push(cand);
     n++;
   });
   save(LS.terms, TERMS); $('#termPaste').value = ''; renderTerms();
-  toast('已导入 ' + n + ' 条术语');
+  toast('已导入 ' + n + ' 条术语' + (bad ? '，忽略 ' + bad + ' 条异常或格式不对的行' : ''));
 };
 function guessCat(src, note){
   const s = (src + ' ' + note).toLowerCase();
@@ -251,12 +273,14 @@ $('#termFile').onchange = e => {
         add = csvParse(txt).slice(txt.trim().split('\n')[0].includes('原文') ? 1 : 0).map(c => ({ src:c[0]||'', dst:c[1]||'', cat:c[2]||'其他', note:c[3]||'' }));
       }
       add = add.filter(t => t.src && t.dst);
+      const badAdd = add.filter(t => (typeof termIsSane === 'function' ? !termIsSane(t) : false)).length;
+      add = add.filter(t => (typeof termIsSane === 'function' ? termIsSane(t) : true));
       add.forEach(t => {
         const ex = TERMS.find(x => x.src.toLowerCase() === t.src.toLowerCase());
         if(ex){ ex.dst = t.dst; ex.note = t.note || ex.note; } else TERMS.push(t);
       });
       save(LS.terms, TERMS); renderTerms();
-      toast('已导入 ' + add.length + ' 条');
+      toast('已导入 ' + add.length + ' 条' + (badAdd ? '，忽略 ' + badAdd + ' 条异常（括号不配对/只有标点等）' : ''));
     }catch(err){ toast('导入失败：' + err.message, 'e'); }
   };
   rd.readAsText(f, 'UTF-8');
@@ -314,6 +338,8 @@ $('#btn-cloud-pull').onclick = async () => {
       return null;
     }).filter(t => t && t.src && t.dst);
     if(!add.length) throw new Error('云端词库是空的，或不是本工具导出的格式');
+    const badCloud = add.filter(t => (typeof termIsSane === 'function' ? !termIsSane(t) : false)).length;
+    add = add.filter(t => (typeof termIsSane === 'function' ? termIsSane(t) : true));
     let added = 0, updated = 0;
     add.forEach(t => {
       const ex = TERMS.find(x => x.src.toLowerCase() === t.src.toLowerCase());
@@ -321,7 +347,7 @@ $('#btn-cloud-pull').onclick = async () => {
       else { TERMS.push(t); added++; }
     });
     save(LS.terms, TERMS); renderTerms();
-    msg.innerHTML = '<span style="color:var(--ok)">✓ 同步完成（' + new Date().toLocaleTimeString('zh-CN') + '）：云端 ' + add.length + ' 条 → 新增 ' + added + '、更新 ' + updated + '、与本地一致 ' + (add.length - added - updated) + '</span>';
+    msg.innerHTML = '<span style="color:var(--ok)">✓ 同步完成（' + new Date().toLocaleTimeString('zh-CN') + '）：云端 ' + add.length + ' 条 → 新增 ' + added + '、更新 ' + updated + '、与本地一致 ' + (add.length - added - updated) + (badCloud ? '；已忽略异常 ' + badCloud + ' 条' : '') + '</span>';
     toast('云端词库已同步');
   }catch(err){
     const net = /Failed to fetch|NetworkError|Load failed/i.test(err.message);
@@ -362,7 +388,7 @@ $('#bakFile').onchange = e => {
       } else {
         // v1 兼容：旧的 cfg/terms/prefs
         if(j.cfg) { CFG = Object.assign({}, DEF_CFG, j.cfg); save(LS.cfg, CFG); }
-        if(Array.isArray(j.terms)) { TERMS = j.terms; save(LS.terms, TERMS); }
+        if(Array.isArray(j.terms)) { const _rr = sanitizeTerms(j.terms); TP_BAD_TERMS = _rr.bad; TERMS = _rr.good; save(LS.terms, TERMS); }
         if(typeof j.prefs === 'string') { PREFS = j.prefs; save(LS.prefs, PREFS); $('#prefs').value = PREFS; }
         fillCfg(); renderTerms(); renderDataStat();
         toast('备份已恢复');

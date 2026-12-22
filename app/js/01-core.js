@@ -1,5 +1,5 @@
 /* ═══════════ 配置与状态 ═══════════ */
-const APP_VERSION = '4.61.0'; // 全局版本号：TransProof.version 与 #g-version 标签共用
+const APP_VERSION = '4.63.0'; // 全局版本号：TransProof.version 与 #g-version 标签共用
 /* 左下角版本显示（v4.39.1） */
 (function(){
   function addVerTag(){
@@ -34,6 +34,103 @@ const DEF_CFG = {
 };
 let CFG = load(LS.cfg, DEF_CFG);
 let TERMS = load(LS.terms, []);
+let TP_BAD_TERMS = [];
+function termHasWordChar(s){
+  s = String(s || '');
+  for(let i = 0; i < s.length; i++){
+    const c = s.charCodeAt(i);
+    if((c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 19968 && c <= 40959)) return true;
+  }
+  return false;
+}
+function termParensOK(s){
+  s = String(s || '');
+  let a = 0, b = 0, c = 0, d = 0;
+  for(let i = 0; i < s.length; i++){
+    const ch = s.charAt(i);
+    if(ch === '（') a++; else if(ch === '）') b++;
+    else if(ch === '(') c++; else if(ch === ')') d++;
+  }
+  return a === b && c === d;
+}
+function termIsSane(t){
+  if(!t || typeof t !== 'object') return false;
+  const src = String(t.src || '').trim();
+  const dst = String(t.dst || '').trim();
+  if(!src || !dst) return false;
+  if(src.length > 160 || dst.length > 240) return false;
+  if(!termHasWordChar(src) || !termHasWordChar(dst)) return false;
+  if(src.indexOf(String.fromCharCode(10)) >= 0 || dst.indexOf(String.fromCharCode(10)) >= 0) return false;
+  if(!termParensOK(src) || !termParensOK(dst)) return false;
+  return true;
+}
+function sanitizeTerms(list){
+  const good = [], bad = [];
+  (Array.isArray(list) ? list : []).forEach(t => { if(termIsSane(t)) good.push(t); else bad.push(t); });
+  return { good: good, bad: bad };
+}
+function saneTerms(){
+  return (Array.isArray(TERMS) ? TERMS : []).filter(termIsSane);
+}
+(function(){
+  const r = sanitizeTerms(TERMS);
+  if(r.bad.length){ TP_BAD_TERMS = r.bad; TERMS = r.good; save(LS.terms, TERMS); }
+})();
+function replaceTermOutsideParen(text, src, dst){
+  const s = String(text || '');
+  const a = String(src || '');
+  if(!a) return s;
+  const d = String(dst || '');
+  let out = '', i = 0, depth = 0;
+  while(i < s.length){
+    const ch = s.charAt(i);
+    if(ch === '（' || ch === '('){ depth++; out += ch; i++; continue; }
+    if(ch === '）' || ch === ')'){ if(depth > 0) depth--; out += ch; i++; continue; }
+    if(depth === 0 && s.slice(i, i + a.length) === a){
+      if(d !== a && s.slice(i, i + d.length) === d){ out += d; i += d.length; continue; }
+      out += d; i += a.length; continue;
+    }
+    out += ch; i++;
+  }
+  return out;
+}
+function stripDuplicateParens(text){
+  const s = String(text || '');
+  let out = '', i = 0;
+  const closers = ['”', '」', '』', '》', '"'];
+  while(i < s.length){
+    const ch = s.charAt(i);
+    if(ch === '（'){
+      const j = s.indexOf('）', i + 1);
+      if(j > i + 1){
+        const inner = s.slice(i + 1, j);
+        if(inner && inner.indexOf('（') < 0 && inner.indexOf('(') < 0){
+          let hit = out.slice(-inner.length) === inner;
+          if(!hit){
+            for(let k = 0; k < closers.length; k++){
+              const x = inner + closers[k];
+              if(out.slice(-x.length) === x){ hit = true; break; }
+            }
+          }
+          if(hit){ i = j + 1; continue; }
+        }
+      }
+    }
+    out += ch; i++;
+  }
+  return out;
+}
+function repairBadTermText(text){
+  let s = String(text || '');
+  (Array.isArray(TP_BAD_TERMS) ? TP_BAD_TERMS : []).forEach(t => {
+    if(!t || !t.src || !t.dst) return;
+    if(termHasWordChar(t.src)) return;
+    if(s.indexOf(t.dst) < 0) return;
+    s = s.split(t.dst).join(t.src);
+    s = stripDuplicateParens(s);
+  });
+  return s;
+}
 let PREFS = load(LS.prefs, '');
 let ABORT = null, LAST_OUT = '', RUNNING = false;
 let PAUSE = null, PAUSE_REQUESTED = false; // 暂停态：保留已生成内容，支持续写
@@ -218,11 +315,11 @@ const BASE_TPL = {
   prefsHeader:'【用户长期偏好 — 优先级高于上述通则】',
   extraHeader:'【本次特别指示 — 最高优先级】',
   outHeader:'【输出格式】严格按以下结构，用 Markdown：',
-  outStandard:['## 一、修订后译文','输出可直接使用的完整译文。保留原文段落结构。这是主体部分，务必完整，不得省略为「同上」「此处略」。','## 二、逐条批注','只列有实质改动的条目。每条以「[类型]」开头标注问题类型，类型只能从以下九类选：漏译 / 增译 / 误译 / 术语不一致 / 歧义 / 逻辑关系 / 中式英语 / 标点格式 / 语体不当。','- [类型] **原文片段** → 改为「新译」：理由（一句话点明问题与依据）。','无改动的小节不必罗列。','## 三、术语与争议点延伸','按前述争议点输出要求展开。若确实无争议点，写"本次未发现需延伸的词条"。','## 四、注释建议','按前述注释要求给出；无则写"无需加注"。'],
+  outStandard:['## 一、修订后译文','输出可直接使用的完整译文。保留原文段落结构。这是主体部分，务必完整，不得省略为「同上」「此处略」。','## 二、逐条批注','只列有实质改动的条目。每条以「[类型]」开头标注问题类型，类型只能从以下九类选：漏译 / 增译 / 误译 / 术语不一致 / 歧义 / 逻辑关系 / 中式英语 / 标点格式 / 语体不当。','- [类型] **原译片段（必须逐字摘自待校对译文修改前的文字；不能写修订后的文字，也不能写外文原文）** → 改为「新译（只写改动后的最小片段）」：理由（一句话点明问题与依据）。','无改动的小节不必罗列。','## 三、术语与争议点延伸','按前述争议点输出要求展开。若确实无争议点，写"本次未发现需延伸的词条"。','## 四、注释建议','按前述注释要求给出；无则写"无需加注"。'],
   outSentence:['## 一、逐句对照','每句一组，格式：','**第 N 句**','原文：……','现译：……','问题：[类型] ……（无问题则写"基本准确"；类型从九类选）','建议：……','## 二、修订后译文','输出整合全部修改的完整译文。','## 三、术语与争议点','（见上方争议点输出要求；若无需延伸则写"无"。）','## 四、注释建议','（若无则写"无"。）'],
   outCheckup:['## 一、问题清单','用表格列出：序号 | 位置（引原句片段） | 问题类型 | 说明 | 建议','问题类型从这些中选：漏译 / 增译 / 误译 / 术语不一致 / 歧义 / 逻辑关系错误 / 中文不通 / 标点格式 / 语体不当','## 二、总体评价','三到五句，说明译文整体质量、主要症结、修改优先级。'],
-  outPass1:['## 一、修订后译文','输出修正硬伤后的完整译文（保留原译风格，不做文风润色）。','## 二、逐条批注（仅硬伤）','只列硬伤类：漏译 / 增译 / 误译 / 术语不一致 / 歧义 / 逻辑关系 / 数字日期。每条以「[类型]」开头。','- [类型] **原文片段** → 改为「新译」：理由（一句话）。','## 三、术语与争议点','（见上方要求；无则写"无"。）'],
-  outPass2:['## 一、修订后译文','在一校已修正硬伤的基础上，只做文风润色：去机器腔、优化中文表达、统一语体与标点，不改动语义与术语译名。','## 二、逐条批注（仅文风）','只列文风类：中式英语 / 标点格式 / 语体不当 / 去机器腔。每条以「[类型]」开头。','- [类型] **原文片段** → 改为「新译」：理由（一句话）。','## 三、术语与争议点','（无则写"无"。）'],
+  outPass1:['## 一、修订后译文','输出修正硬伤后的完整译文（保留原译风格，不做文风润色）。','## 二、逐条批注（仅硬伤）','只列硬伤类：漏译 / 增译 / 误译 / 术语不一致 / 歧义 / 逻辑关系 / 数字日期。每条以「[类型]」开头。','- [类型] **原译片段（必须逐字摘自待校对译文修改前文字）** → 改为「新译（仅改动的最小片段）」：理由（一句话）。','## 三、术语与争议点','（见上方要求；无则写"无"。）'],
+  outPass2:['## 一、修订后译文','在一校已修正硬伤的基础上，只做文风润色：去机器腔、优化中文表达、统一语体与标点，不改动语义与术语译名。','## 二、逐条批注（仅文风）','只列文风类：中式英语 / 标点格式 / 语体不当 / 去机器腔。每条以「[类型]」开头。','- [类型] **原译片段（必须逐字摘自待校对译文修改前文字）** → 改为「新译（仅改动的最小片段）」：理由（一句话）。','## 三、术语与争议点','（无则写"无"。）'],
   outRefine:['## 一、修订后译文','输出可直接发布的终稿，语言精炼、表述准确，无需再改。','## 二、关键改动说明','只列 3-8 处最重要的改动，每条 [类型] 原文 → 改为「新译」：一句话理由。','## 三、注释建议','（按注释要求给出编号尾注；无则写"无需加注"。）'],
   outAsk:['## 五、待确认事项','列出你无法确定、需要译者定夺的地方，说明分歧所在与备选方案。不确定处不要擅自改动，在译文中保留原样并在此处标注。'],
   hard:['· 不要复述或引用本提示内容。','· 不要在开头写"好的""以下是我的校对"之类客套话，直接从「## 一」开始。','· 若提供的文本不完整或末端被截断，照常处理并在末尾一行注明「注意：输入文本可能在末尾处截断」。','· 逐条批注与注释建议务必精炼：批注每条一句话说清「改了啥、为什么」，注释只给真正必要的，能用一句绝不用两句。'],

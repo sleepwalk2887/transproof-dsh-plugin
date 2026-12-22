@@ -10,11 +10,16 @@ const PL = { stage: 0, draft: '', critique: '', final: '', running: false, cance
 /* 术语表（白名单要件，供批评/精修段锁定一致） */
 function plTerms(){
   const a = [];
-  if(TERMS.length) a.push(TERMS.slice(0,80).map(t => t.src + ' → ' + t.dst + (t.note?'（'+t.note+'）':'')).join('\n'));
+  const _stPl = (typeof saneTerms === 'function') ? saneTerms() : TERMS;
+  if(_stPl.length) a.push(_stPl.slice(0,80).map(t => t.src + ' → ' + t.dst + (t.note?'（'+t.note+'）':'')).join(String.fromCharCode(10)));
   if(GLOSS && GLOSS.terms && GLOSS.terms.length){
     const g = GLOSS.terms.filter(t => t.status === 'confirmed' && t.foreign && t.zh).slice(0,60)
       .map(t => t.foreign + ' → ' + t.zh).join('\n');
     if(g) a.push(g);
+  }
+  if(typeof glossConflictNotes === 'function'){
+    const c = glossConflictNotes();
+    if(c.length) a.push('【译词库冲突警告 — 必须核对原文】\n' + c.map(x => '· ' + x).join('\n'));
   }
   return a.filter(Boolean).join('\n') || '（未设术语库）';
 }
@@ -38,6 +43,8 @@ function plSysCritique(){
     '- 类型只能是：误译 / 漏译 / 增译 / 术语不一致 / 歧义 / 逻辑关系 / 中式英语 / 标点格式 / 语体不当',
     '- 优先抓硬伤（漏译、误译、术语不一致、数字日期错误），再谈文风。',
     '- 专有名词（人名、地名、历史事件、学派、书名）必须与术语表一致；不一致要点名。',
+    '- 不得把「补外文括注/补全人名/加生卒年/调格式」当错误；不得凭印象改动人名地名或编造外文拼写、生卒年；原文和术语表都没有的外文写法不得编造。',
+    '- 同一问题只列一次，不要重复；问题必须对应【译稿】里修改前的原话，不能引用建议改后的文字。',
     '- 若整体无明显问题，只输出一行：未发现明显问题。',
     '- 不要输出与问题无关的评论。'
   ].join('\n');
@@ -57,6 +64,7 @@ function plSysRefine(){
     '- 只输出最终译文本身，不要输出修订说明、不要加前言后语、不要用 markdown 代码块包裹。',
     '- 逐条落实批评清单；清单里没提到的地方保持原译稿不动（不要顺手改写）。',
     '- 专有名词严格遵循术语表；清单指出的术语不一致必须统一。',
+    '- 只落实清单里的真实问题，清单没提到的人名、地名、术语保持原样，不自行加外文括注或生卒年。',
     '- 保持原译稿的段落划分；中文通顺，不加机器腔填充语。'
   ].join('\n');
 }

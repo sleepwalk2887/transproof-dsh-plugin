@@ -77,7 +77,7 @@ function tsRenderSrcBar(){
 }
 
 /* ── System prompt 构建 ── */
-function buildTransSystem(){
+function buildTransSystem(proofMode){
   const L = [];
   const id = $('#ts-prompt').value;
   const p = id ? PROMPTS.prompts.find(x => x.id === id) : null;
@@ -93,7 +93,15 @@ function buildTransSystem(){
     L.push(p.fullPrompt);
     L.push('');
   } else {
-    L.push('【默认风格】译文通顺忠实，符合中文表达习惯；术语首次出现附原文括注；不使用「值得注意的是」「综上所述」等机器腔填充语。');
+    if(proofMode){
+      L.push('【本次是校对任务】译文通顺忠实、术语统一；校对阶段不做风格改写：不添加外文括注、不补写生卒年、不改变人名地名的写法、不新增译注。');
+    } else {
+      L.push('【默认风格】译文通顺忠实，符合中文表达习惯；术语首次出现附原文括注；不使用「值得注意的是」「综上所述」等机器腔填充语。');
+    }
+    L.push('');
+  }
+  if(proofMode){
+    L.push('【校对模式提醒】以上翻译风格指令仅用于判断文风；校对不重译、不添加外文括注、不补生卒年、不改人名写法。');
     L.push('');
   }
 
@@ -106,8 +114,9 @@ function buildTransSystem(){
 
   // 术语锁定
   const termMode = $('#ts-term').value;
-  if(termMode !== 'off' && TERMS.length){
-    const sample = TERMS.slice(0, 80).map(t => t.src + ' → ' + t.dst + (t.note ? '（' + t.note + '）' : '')).join('\n');
+  const _st = (typeof saneTerms === 'function') ? saneTerms() : TERMS;
+  if(termMode !== 'off' && _st.length){
+    const sample = _st.slice(0, 80).map(t => t.src + ' → ' + t.dst + (t.note ? '（' + t.note + '）' : '')).join(String.fromCharCode(10));
     L.push('【术语库锁定 — ' + (termMode === 'strict' ? '严格一致，不容手写变体' : '已确认术语严格一致') + '】');
     L.push(sample);
     L.push('');
@@ -124,6 +133,15 @@ function buildTransSystem(){
     }
   }
 
+  if(typeof glossConflictNotes === 'function'){
+    const _gcn = glossConflictNotes();
+    if(_gcn.length){
+      L.push('【译词库冲突警告 — 必须核对原文，不得混用】');
+      _gcn.forEach(x => L.push('· ' + x));
+      L.push('');
+    }
+  }
+
   // 全局偏好
   if(PREFS){
     L.push('【全局风格偏好】');
@@ -131,8 +149,8 @@ function buildTransSystem(){
     L.push('');
   }
 
-  // T-020：风格简报（翻译提示词同样带一份）
-  if(typeof toneBriefFor === 'function'){
+  // T-020：风格简报（翻译提示词同样带一份；校对模式不注入，避免诱导补外文括注）
+  if(!proofMode && typeof toneBriefFor === 'function'){
     const _tb2 = toneBriefFor((($('#tone') || {}).value) || '专业可读');
     if(_tb2 && _tb2.length){
       L.push('【风格简报 · 体裁调性：' + ((($('#tone') || {}).value) || '专业可读') + '】');
@@ -142,7 +160,7 @@ function buildTransSystem(){
   }
 
   // 译注
-  if($('#ts-notes').value === 'on'){
+  if(!proofMode && $('#ts-notes').value === 'on'){
     L.push('【译注要求】');
     L.push('翻译完成后，请在文末另起一段 `# 译注建议`，按下列格式逐条列出本次翻译过程产生的注释：');
     L.push('- 人名 → 中文译名（外文原文，生卒年）：类别=人物，备注=简要说明；建议入库=术语库');
@@ -151,8 +169,17 @@ function buildTransSystem(){
     L.push('格式严格按上述模板，每条一行，便于程序解析入库。');
     L.push('');
   } else {
-    L.push('【译注】本次无需生成译注建议。');
+    L.push(proofMode ? '【本次为校对】不生成译注建议，也不要添加外文括注或补写人名原文。' : '【译注】本次无需生成译注建议。');
     L.push('');
+  }
+
+  if(proofMode){
+    L.push('');
+    L.push('【校对输出约束 — 覆盖上面的翻译产出格式】');
+    L.push('本次只做校对，不重写全文：不要输出翻译任务的译文标题或译注段；不添加外文括注、生卒年或罗马字；不得凭印象改动原文没有写明的专名，不得编造外文拼写或生卒年。');
+    L.push('批注必须只针对待校对译文里真实存在的错误，并逐字引用修改前的原译片段；同一问题只列一次。');
+    L.push('');
+    return L.join(String.fromCharCode(10));
   }
 
   // 文档模式段落对齐约束
@@ -469,6 +496,7 @@ function tsImportNotes(parsed, dest){
       const k = p.foreign.toLowerCase();
       const ex = TERMS.find(x => x && x.src && String(x.src).trim().toLowerCase() === k);
       if(ex){ skipped++; return; }
+      if(typeof termIsSane === 'function' && !termIsSane({ src: p.foreign, dst: p.zh })){ skipped++; return; }
       TERMS.push({ src: p.foreign, dst: p.zh, cat: cat, note: p.note || '' });
       added++;
     } else {

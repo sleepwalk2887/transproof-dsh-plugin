@@ -27,10 +27,11 @@ function buildSystem(){
   });
 
   if($('#c-term').checked){
-    if(TERMS.length){
+    const _st = (typeof saneTerms === 'function') ? saneTerms() : TERMS;
+    if(_st.length){
       L.push('');
       L.push(TPL.termHeader);
-      TERMS.slice(0, 300).forEach(t => {
+      _st.slice(0, 300).forEach(t => {
         L.push('· ' + t.src + ' → ' + t.dst + (t.note ? '（' + t.note + '）' : ''));
       });
       L.push(fill(TPL.termFoot, V));
@@ -54,6 +55,14 @@ function buildSystem(){
         _agBrief.slice(0, 10).forEach(t => {
           L.push('· ' + t.foreign + ' → ' + t.zh + '：' + String(t.brief).slice(0, 120));
         });
+      }
+    }
+    if(typeof glossConflictNotes === 'function'){
+      const _gcn = glossConflictNotes();
+      if(_gcn.length){
+        L.push('');
+        L.push('【译词库冲突警告 — 必须核对原文，不得混用】');
+        _gcn.forEach(x => L.push('· ' + x));
       }
     }
     // T-017：禁用译法（升为禁用后，下次请求禁止使用）
@@ -83,8 +92,8 @@ function buildSystem(){
     const _tb = toneBriefFor(V.tone || '专业可读');
     if(_tb && _tb.length){
       L.push('');
-      L.push('【风格简报 · 体裁调性：' + (V.tone || '专业可读') + '】以下清单照着走：');
-      _tb.forEach(x => L.push('· ' + x));
+      L.push('【风格简报 · 体裁调性：' + (V.tone || '专业可读') + '】以下清单照着走（仅用于判断文风；校对不要据此补外文括注或新增译注）：');
+      _tb.filter(x => !(x.indexOf('括注') >= 0 || x.indexOf('外文原词') >= 0)).forEach(x => L.push('· ' + x));
     }
   }
 
@@ -140,6 +149,13 @@ function buildSystem(){
   if($('#c-ask').checked) (TPL.outAsk||[]).forEach(s => L.push(fill(s, V)));
   L.push('');
   (TPL.hard||[]).forEach(s => L.push(fill(s, V)));
+  L.push('');
+  L.push('【批注真实性硬规矩 — 违反即不合格】');
+  L.push('1. 批注左侧的「原译片段」必须逐字摘自【待校对译文】修改前的原文；不得写外文原文，不得写修订后的文字；「新译」只写改动后的最小片段。');
+  L.push('2. 只有意思翻错、指错人、事实错误才可标 [误译]；补全人名、加外文括注、生卒年、调整格式属于体例风格，不是误译，不得因此改动人名地名；译文正确就不要列批注。');
+  L.push('3. 不得凭记忆或印象给原文/术语表没有的人名、地名补外文拼写、生卒年或罗马字；不得编造。拿不准就保留原译，不列批注。');
+  L.push('4. 同一人名、同一术语、同一问题全文只列一条；禁止在不同句子重复列同一修改，禁止写「同上」「同前」。');
+  L.push('5. 批注只指出真实错误，不要为了显得细致而挑刺；宁可少列。');
   // 3.1 文档模式：注入段落对齐硬约束，保证修订后译文可逐段回写
   if(docModeActive()){
     L.push('【文档模式硬约束】本次校对结果将被程序逐段写回 Word 原文档，因此：');
@@ -168,17 +184,18 @@ function termEnforce(text){
   if(!text) return { out: text, fixed: [] };
   let out = String(text);
   const fixed = [];
-  const banned = (GLOSS.terms || []).filter(x => x && x.status === 'rejected' && x.recommend === 'ban' && x.foreign);
+  const banned = (GLOSS.terms || []).filter(x => x && x.status === 'rejected' && x.recommend === 'ban' && x.foreign && x.zh && termIsSane({ src: x.foreign, dst: x.zh }));
   banned.forEach(b => {
     if(b.zh && out.indexOf(b.foreign) >= 0){
-      out = out.split(b.foreign).join(b.zh);
-      fixed.push({ from: b.foreign, to: b.zh, note: '禁用译法已改正' });
+      const nxt = replaceTermOutsideParen(out, b.foreign, b.zh);
+      if(nxt !== out){ out = nxt; fixed.push({ from: b.foreign, to: b.zh, note: '禁用译法已改正' }); }
     }
   });
-  TERMS.forEach(x => {
+  saneTerms().forEach(x => {
     if(x && x.src && x.dst && out.indexOf(x.src) >= 0){
-      out = out.split(x.src).join(x.dst);
-      fixed.push({ from: x.src, to: x.dst, note: '术语表已统一' });
+      // 只替换括号外的词；括号内通常是原外文注释，保留原样，避免变成「中文（中文）」
+      const nxt = replaceTermOutsideParen(out, x.src, x.dst);
+      if(nxt !== out){ out = nxt; fixed.push({ from: x.src, to: x.dst, note: '术语表已统一' }); }
     }
   });
   return { out, fixed };
@@ -537,7 +554,8 @@ async function run(extOnly){
   let sys, user;
   if(extOnly){
     const lang = $('#lang').value || '（自动判断）';
-    const termTxt = TERMS.length ? TERMS.slice(0,300).map(t => t.src + ' → ' + t.dst + (t.note?'（'+t.note+'）':'')).join('\n') : '（未设术语库）';
+    const _stT = (typeof saneTerms === 'function') ? saneTerms() : TERMS;
+    const termTxt = _stT.length ? _stT.slice(0,300).map(t => t.src + ' → ' + t.dst + (t.note?'（'+t.note+'）':'')).join(String.fromCharCode(10)) : '（未设术语库）';
     sys = [
       fill(TPL.extRole, {lang}),
       '',
@@ -584,35 +602,40 @@ async function run(extOnly){
     LAST_OUT = text;
     const _tf = (typeof termEnforce === 'function') ? termEnforce(LAST_OUT) : null;
     if(_tf && _tf.fixed.length){ LAST_OUT = _tf.out; }
+    const _ft = LAST_OUT;
     out.style.whiteSpace = '';
-    out.innerHTML = md(text);
+    out.innerHTML = md(_ft);
     collapseSections(); // v4.11.0：批注/注释/争议/待确认默认折叠
-    renderDecisionPanel(text); // v4.2.1：输出含争议词条时亮出点选面板
+    renderDecisionPanel(_ft); // v4.2.1：输出含争议词条时亮出点选面板
     // v4.9.0：错误分类统计筛选 + 阶段接力 + 同步到项目看板
     markErrorLines();
     renderAuditControls(); // P2：批注「已修/未修」状态（v4.26.0）
-    renderErrorFilter(text);
     dedupAuditLines(); // v4.29.0：折叠模型退化重复的批注（反馈 FB-MVBZVHKG-SOZ）
+    if(typeof sanitizeAuditLines === 'function'){
+      const _fn = sanitizeAuditLines(dst);
+      if(_fn > 0){ toast('已自动忽略 ' + _fn + ' 条「只补外文括注/补全人名」的伪误译批注', 'w'); }
+    }
+    renderErrorFilter(_ft);
     paintErrFixSpans(); // P3：修订段标红 + 点击内联修正（v4.26.0）
     renderStageNext();
     renderPostBar();
     syncToProject(text, dst);
     learnFromResult($('#src').value, extractProofText(text) || ''); // 翻译记忆：自动学习句对
     // 自动术语体检（本地零成本）：发现问题自动提示，一键处理
-    const autoAudit = termAudit(extractProofText(text) || dst, $('#src').value);
+    const autoAudit = termAudit(extractProofText(_ft) || dst, $('#src').value);
     if(autoAudit.conflict.length || autoAudit.multi.length){
       toast('🩺 术语体检发现 ' + (autoAudit.conflict.length + autoAudit.multi.length) + ' 处不一致，点「术语体检」一键处理', 'w');
     }
     // 自动段落对齐体检（v4.31.0 · 本地零成本）：段数对不上多半是漏译/多译
     if(typeof paraAudit === 'function'){
-      const autoPara = paraAudit($('#src').value, extractProofText(text) || dst);
+      const autoPara = paraAudit($('#src').value, extractProofText(_ft) || dst);
       if(autoPara.status !== 'equal' || autoPara.blanks.length){
         toast('🧩 段落对齐：原文 ' + autoPara.srcN + ' 段 / 译文 ' + autoPara.dstN + ' 段' +
           (autoPara.blanks.length ? '，含 ' + autoPara.blanks.length + ' 个空段' : '') + '，点「段落对齐」看位置', 'w');
       }
     }
     if(typeof numAudit === 'function'){
-      const autoNum = numAudit($('#src').value, extractProofText(text) || dst);
+      const autoNum = numAudit($('#src').value, extractProofText(_ft) || dst);
       if(autoNum.issueCount){
         toast('🔢 数字体检：发现 ' + autoNum.issueCount + ' 处可疑（丢失/多出/百分号/漏否定），点「数字体检」看位置', 'w');
       }
@@ -625,22 +648,22 @@ async function run(extOnly){
     $('#s-time').textContent = ((Date.now()-t0)/1000).toFixed(1) + ' 秒';
     $('#s-src').textContent = fmt(countChars($('#src').value));
     $('#s-dst').textContent = fmt(countChars(dst));
-    $('#s-out').textContent = fmt(countChars(text));
+    $('#s-out').textContent = fmt(countChars(_ft));
     $('#s-tok').textContent = tokTxt;
     $('#stats').style.display = 'flex';
     $('#outHint').textContent = '完成 · ' + new Date().toLocaleTimeString('zh-CN');
-    pushHistory(user, text, extOnly);
+    pushHistory(user, _ft, extOnly);
     /* 3.1 文档模式：校对完成后亮出下载按钮 */
     $('#btn-docout').style.display = docModeActive() ? '' : 'none';
     $('#btn-trackdoc').style.display = docModeActive() ? '' : 'none';
     if(docModeActive()){
-      const ext = extractProofText(text);
+      const ext = extractProofText(_ft);
       const segs = ext ? ext.split(/\n\s*\n/).filter(s => s.trim()) : [];
       toast('文档模式就绪：识别到 ' + segs.length + ' 个译文段落，点「下载校对后文档」（直接替换）或「导回 Word（修订模式）」（改动带修订痕迹、可接受/拒绝）生成 Word', 'ok');
     }
     /* ── 完成后的对外出口（正式版新增）── */
     const RESULT = {
-      text, usage, mode: extOnly ? 'ext' : 'proof',
+      text: _ft, usage, mode: extOnly ? 'ext' : 'proof',
       ms: Date.now() - t0,
       meta: { lang: $('#lang').value, genre: $('#genre').value, tone: $('#tone').value, depth: $('#depth').value },
       src: $('#src').value, dst,

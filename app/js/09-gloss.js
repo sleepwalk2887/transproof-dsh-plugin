@@ -152,8 +152,31 @@ let G_SEL = new Set();
    才允许注入提示词；待审/已拒绝一律不进提示词。所有提示词注入点都必须走这里，
    杜绝各处重复过滤、漏过滤（此前 02-prompts-reverse 提炼方针就漏了 status 过滤）。 */
 function approvedGloss(){
-  return GLOSS.terms.filter(t => t && t.status === 'confirmed' && t.foreign && t.zh);
+  return GLOSS.terms.filter(t => t && t.status === 'confirmed' && t.foreign && t.zh && (typeof termIsSane === 'function' ? termIsSane({ src: t.foreign, dst: t.zh }) : true));
 }
+/* 同一中文名对应多个外文词、同一外文词对应多个中文名时，提示模型按原文核对，禁止混用/编造 */
+function glossConflictNotes(){
+  const list = (typeof approvedGloss === 'function') ? approvedGloss() : [];
+  const byZh = {}, byF = {};
+  list.forEach(t => {
+    const zh = String(t.zh || '').trim();
+    const f = String(t.foreign || '').trim();
+    if(!zh || !f) return;
+    if(!byZh[zh]) byZh[zh] = [];
+    if(!byF[f]) byF[f] = [];
+    if(byZh[zh].indexOf(f) < 0) byZh[zh].push(f);
+    if(byF[f].indexOf(zh) < 0) byF[f].push(zh);
+  });
+  const out = [];
+  Object.keys(byZh).forEach(zh => {
+    if(byZh[zh].length > 1) out.push('中文名「' + zh + '」对应多个外文词条：' + byZh[zh].join(' / ') + ' —— 请按原文实际写法对应，不得混用，不得凭印象补外文括注或生卒年');
+  });
+  Object.keys(byF).forEach(f => {
+    if(byF[f].length > 1) out.push('外文词「' + f + '」对应多个中文译名：' + byF[f].join(' / ') + ' —— 请按术语表/语境统一，不确定时保留原译');
+  });
+  return out.slice(0, 20);
+}
+if(typeof window !== 'undefined') window.glossConflictNotes = glossConflictNotes;
 
 function renderGloss(){
   renderGlossStats();
@@ -264,7 +287,8 @@ function renderGlossStats(){
   const confirmed = t.filter(x=>x.status==='confirmed').length;
   const pending = t.filter(x=>x.status==='pending'||!x.status).length;
   const rec = t.filter(x=>x.recommend==='rec').length;
-  const conflicts = t.filter(x=>(x.note||'').indexOf('⚠')>=0).length;
+  const conflicts = t.filter(x=>(x.note||'').indexOf('⚠')>=0).length +
+    ((typeof glossConflictNotes === 'function') ? glossConflictNotes().length : 0);
   $('#g-stats-bar').innerHTML = '<span>词条 <b>' + t.length + '</b></span>' +
     '<span>来源 <b>' + GLOSS.sources.length + '</b></span>' +
     '<span>已确认 <b style="color:var(--ok)">' + confirmed + '</b></span>' +
@@ -715,6 +739,7 @@ $('#btn-g-sync').onclick = () => {
   if(!cands.length){ toast('没有可同步的词条（需「已确认」状态且有中外文对照）', 'e'); return; }
   let added = 0, updated = 0;
   for(const t of cands){
+    if(typeof termIsSane === 'function' && !termIsSane({ src: t.foreign, dst: t.zh })) continue;
     const ex = TERMS.find(x => x.src.toLowerCase() === t.foreign.toLowerCase());
     const noteParts = [];
     if((t.tags||[]).length) noteParts.push(t.tags.join('、'));

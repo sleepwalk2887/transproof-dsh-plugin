@@ -814,6 +814,10 @@ function restoreTask(s){
     if(s.work.dst) $('#dst').value = s.work.dst;
     if(s.work.extra) $('#extra').value = s.work.extra;
     if(s.work.out){
+      if(typeof repairBadTermText === 'function'){
+        const _fixedOut = repairBadTermText(s.work.out);
+        if(_fixedOut !== s.work.out){ s.work.out = _fixedOut; }
+      }
       LAST_OUT = s.work.out; $('#out').innerHTML = md(s.work.out); $('#outHint').textContent = '已恢复上次结果';
       AUDIT_FIX = (s.work.auditFix && typeof s.work.auditFix === 'object') ? s.work.auditFix : {};
       markErrorLines(); renderAuditControls(); renderErrorFilter(LAST_OUT); dedupAuditLines(); paintErrFixSpans();

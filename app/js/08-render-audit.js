@@ -63,8 +63,71 @@ function dedupAuditLines(){
   });
   return dupN;
 }
+function parseErrorCategoriesFromDom(){
+  const counts = {};
+  document.querySelectorAll('#out li[data-err]').forEach(li => {
+    const k = li.dataset.err;
+    if(k && ERR_TYPES.includes(k) && li.style.display !== 'none') counts[k] = (counts[k] || 0) + 1;
+  });
+  return counts;
+}
+function __sanNorm(s){
+  const drop = ' \t\r\n\u00a0*_`';
+  let o = '';
+  const str = String(s || '');
+  for(let i = 0; i < str.length; i++){ if(drop.indexOf(str.charAt(i)) < 0) o += str.charAt(i); }
+  return o;
+}
+function __sanStripParen(s){ return String(s || '').replace(/[（(][^（）()]*[）)]/g, ''); }
+function __sanHasLatinParen(s){ return /[（(][^（）()]*[A-Za-z][^（）()]*[）)]/.test(String(s || '')); }
+function __sanIsStyleOnly(a){
+  if(!a) return false;
+  const F = __sanNorm(a.frag), X = __sanNorm(a.fix);
+  if(!F || !X || F === X) return false;
+  const X2 = __sanNorm(__sanStripParen(a.fix));
+  if(X2 && X2 === F) return true;
+  if(__sanHasLatinParen(a.fix)){
+    if(X2 && Math.abs(X2.length - F.length) <= 4 && (X2.indexOf(F) >= 0 || F.indexOf(X2) >= 0)) return true;
+    if(X2){
+      let p = 0; while(p < F.length && p < X2.length && F.charAt(p) === X2.charAt(p)) p++;
+      let s = 0; while(s < F.length - p && s < X2.length - p && F.charAt(F.length - 1 - s) === X2.charAt(X2.length - 1 - s)) s++;
+      if((F.length - p - s) + (X2.length - p - s) <= 4) return true;
+    }
+  }
+  return false;
+}
+/* v4.62.0：过滤「只补外文括注/只补全人名」的伪误译批注，并标记原译片段不在原译文中的可疑批注 */
+function sanitizeAuditLines(origDst){
+  const orig = __sanNorm(origDst || '');
+  let n = 0;
+  document.querySelectorAll('#out li[data-err]').forEach(li => {
+    if(!li.dataset.err) return;
+    const a = auditParseLi(li);
+    if(__sanIsStyleOnly(a)){
+      li.dataset.err = '';
+      li.dataset.efFiltered = '1';
+      li.style.display = 'none';
+      n++;
+      return;
+    }
+    const fn = __sanNorm(a.frag);
+    if(orig && fn && fn.length >= 2 && fn.indexOf('…') < 0 && fn.indexOf('...') < 0 && orig.indexOf(fn) < 0){
+      li.dataset.efSuspect = '1';
+      if(!li.title) li.title = '';
+      if(li.title.indexOf('左侧片段不在原译文') < 0) li.title += ' ⚠ 左侧片段不在待校对译文原文中（可能引用了修订后文字或外文原文），请对照原译核对';
+      if(!li.querySelector('.ef-suspect')){
+        const w = document.createElement('span');
+        w.className = 'ef-suspect';
+        w.textContent = ' ⚠左侧非原译';
+        li.appendChild(w);
+      }
+    }
+  });
+  return n;
+}
 function renderErrorFilter(text){
-  const cats = parseErrorCategories(text || LAST_OUT);
+  const domLisAll = document.querySelectorAll('#out li[data-err]');
+  const cats = domLisAll.length ? parseErrorCategoriesFromDom() : parseErrorCategories(text || LAST_OUT);
   const keys = Object.keys(cats);
   const seg = $('#err-filter');
   if(!keys.length){ seg.innerHTML = ''; return false; }
@@ -564,7 +627,7 @@ function termAudit(text, srcText){
   const s = String(srcText || '').toLowerCase();
   const used = [], conflict = [], multi = [];
   const __seenT = {};
-  TERMS.forEach(term => {
+  (typeof saneTerms === 'function' ? saneTerms() : TERMS).forEach(term => {
     const src = (term.src || '').trim(), dst = (term.dst || '').trim();
     if(!dst) return;
     const __kk = src.toLowerCase() + '|' + dst;
