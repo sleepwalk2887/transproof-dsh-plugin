@@ -1197,7 +1197,7 @@ function fmtSetModalStatus(text){
   if(el) el.textContent = text || '';
 }
 function fmtGenBtnState(disabled){
-  const sel = ['#fmt-gen-docx', '#fmt-gen-pdf'];
+  const sel = ['#fmt-gen-docx', '#fmt-gen-pdf', '#out-docx', '#out-pdf'];
   for(const s of sel){
     const b = document.querySelector(s);
     if(b) b.disabled = !!disabled;
@@ -1220,53 +1220,99 @@ function fmtBaseName(where){
   base = base.replace(/[\\\/:*?"<>|\s]+/g, '_').replace(/^_+|_+$/g, '');
   return base || '译文';
 }
-function fmtOutName(where, ext){
-  return (where === 'work' ? '校对稿_' : '译文_') + fmtBaseName(where) + '_' + fmtStamp() + ext;
+function fmtCleanFileName(name){
+  let s = String(name || '').trim();
+  s = s.replace(/[\\\/:*?"<>|\r\n\t]+/g, '_').replace(/\s+/g, ' ').replace(/^_+|_+$/g, '').replace(/\.+$/g, '');
+  return s;
 }
-async function fmtGenerateDocx(where){
+function fmtDefaultStem(where){
+  return (where === 'work' ? '校对稿_' : '译文_') + fmtBaseName(where) + '_' + fmtStamp();
+}
+function fmtOutName(where, ext, custom){
+  let base = fmtCleanFileName(custom);
+  if(!base) base = fmtDefaultStem(where);
+  else base = base.replace(/\.(docx|pdf|md)$/i, '');
+  return base + ext;
+}
+function fmtWorkspaceSections(where){
+  let list = [];
+  try {
+    if(where === 'work'){
+      const md = String((typeof LAST_OUT !== 'undefined' && LAST_OUT) ? LAST_OUT : '');
+      if(md.trim()){
+        list = (typeof splitSections === 'function') ? splitSections(md) : [{ title: '全文', content: md.trim() }];
+        list.forEach(function(s){ s.checked = true; });
+      }
+    } else {
+      const raw = String((typeof TS_LAST_OUT !== 'undefined' && TS_LAST_OUT) ? TS_LAST_OUT : '');
+      let body = '';
+      try { body = (typeof extractTransText === 'function') ? extractTransText(raw) : ''; } catch(e){}
+      body = String(body || '').trim();
+      if(body) list.push({ title: '译文正文', content: body, checked: true });
+      const rawText = String(raw || '').trim();
+      if(rawText && rawText !== body) list.push({ title: '完整翻译输出（含译注建议）', content: rawText, checked: false });
+    }
+  } catch(e){}
+  if(!list.length){
+    const s = fmtSourceInfo(where);
+    if(s.text) list.push({ title: s.label || '输出全文', content: s.text, checked: true });
+  }
+  return list;
+}
+function fmtWorkspaceStatus(msg){
+  const el = document.querySelector('#fmt-status');
+  if(el) el.textContent = msg || '';
+}
+async function fmtGenerateDocx(where, opts){
+  opts = opts || {};
   if(FMT_BUSY){ toast('正在生成，请稍等…', 'w'); return; }
   const src = fmtSourceInfo(where);
-  const blocks = src.text ? fmtParseMs(src.text) : [];
+  const text = (opts.text !== undefined && opts.text !== null) ? String(opts.text) : src.text;
+  const blocks = text.trim() ? fmtParseMs(text) : [];
   if(!blocks.length){ toast('没有可导出的译文：请先完成翻译或校对', 'e'); return; }
   FMT_BUSY = true;
   fmtGenBtnState(true);
-  fmtSetModalStatus('正在生成 Word…');
+  fmtWorkspaceStatus('正在生成 Word…');
   try {
     const profile = fmtGetTemplate() || fmtDefaultProfile();
     const blob = await fmtBuildDocxBlob(profile, blocks);
     const st = fmtBlocksStats(blocks);
-    const name = fmtOutName(where, '.docx');
+    const name = fmtOutName(where, '.docx', opts.fileName);
     dlBlob(name, blob);
-    fmtSetModalStatus('已生成 Word：' + st.paragraphs + ' 段 / ' + st.chars + ' 字（文字完整）');
+    fmtWorkspaceStatus('已生成 Word：' + st.paragraphs + ' 段 / ' + st.chars + ' 字（文字完整）');
     toast('Word 已生成：' + name, 'ok');
   } catch(err){
-    fmtSetModalStatus('生成 Word 失败：' + (err && err.message ? err.message : err));
-    toast('生成 Word 失败：' + (err && err.message ? err.message : err), 'e');
+    const msg = (err && err.message) ? err.message : String(err);
+    fmtWorkspaceStatus('生成 Word 失败：' + msg);
+    toast('生成 Word 失败：' + msg, 'e');
   } finally {
     FMT_BUSY = false;
     fmtGenBtnState(false);
   }
 }
-async function fmtGeneratePdf(where){
+async function fmtGeneratePdf(where, opts){
+  opts = opts || {};
   if(FMT_BUSY){ toast('正在生成，请稍等…', 'w'); return; }
   const src = fmtSourceInfo(where);
-  const blocks = src.text ? fmtParseMs(src.text) : [];
+  const text = (opts.text !== undefined && opts.text !== null) ? String(opts.text) : src.text;
+  const blocks = text.trim() ? fmtParseMs(text) : [];
   if(!blocks.length){ toast('没有可导出的译文：请先完成翻译或校对', 'e'); return; }
   FMT_BUSY = true;
   fmtGenBtnState(true);
-  fmtSetModalStatus('正在排版…');
+  fmtWorkspaceStatus('正在排版…');
   try {
     const profile = fmtGetTemplate() || fmtDefaultProfile();
     const res = await fmtRenderPdf(blocks, profile, function(i, n){
-      fmtSetModalStatus('正在生成 PDF：第 ' + i + ' / ' + n + ' 页…');
+      fmtWorkspaceStatus('正在生成 PDF：第 ' + i + ' / ' + n + ' 页…');
     });
-    const name = fmtOutName(where, '.pdf');
+    const name = fmtOutName(where, '.pdf', opts.fileName);
     dlBlob(name, res.blob);
-    fmtSetModalStatus('已生成 PDF：' + res.pages + ' 页 / ' + res.paragraphs + ' 段 / ' + res.chars + ' 字（文字完整）');
+    fmtWorkspaceStatus('已生成 PDF：' + res.pages + ' 页 / ' + res.paragraphs + ' 段 / ' + res.chars + ' 字（文字完整）');
     toast('PDF 已生成：' + name, 'ok');
   } catch(err){
-    fmtSetModalStatus('生成 PDF 失败：' + (err && err.message ? err.message : err));
-    toast('生成 PDF 失败：' + (err && err.message ? err.message : err), 'e');
+    const msg = (err && err.message) ? err.message : String(err);
+    fmtWorkspaceStatus('生成 PDF 失败：' + msg);
+    toast('生成 PDF 失败：' + msg, 'e');
   } finally {
     FMT_BUSY = false;
     fmtGenBtnState(false);
@@ -1274,61 +1320,136 @@ async function fmtGeneratePdf(where){
 }
 function fmtOpenModal(where){
   FMT_MODAL_WHERE = where || 'work';
-  const src = fmtSourceInfo(FMT_MODAL_WHERE);
-  const blocks = src.text ? fmtParseMs(src.text) : [];
-  const st = fmtBlocksStats(blocks);
+  const wh = FMT_MODAL_WHERE;
+  const sections = fmtWorkspaceSections(wh);
+  const checks = sections.map(function(s, i){
+    return '<label style="display:flex;gap:8px;align-items:flex-start;padding:8px 10px;border-bottom:1px solid var(--bd);cursor:pointer;font-size:13px">' +
+      '<input type="checkbox" class="copy-sec" data-i="' + i + '"' + (s.checked !== false ? ' checked' : '') + ' style="width:auto;margin-top:3px">' +
+      '<span><b>' + esc(s.title) + '</b> <span style="color:var(--tx3);font-size:11px">（' + s.content.length + ' 字）</span>' +
+      '<div style="font-size:11.5px;color:var(--tx3);margin-top:3px">' + esc(String(s.content).slice(0, 70).replace(/\s+/g, ' ')) + (s.content.length > 70 ? '…' : '') + '</div></span>' +
+    '</label>';
+  }).join('');
+  const defStem = fmtDefaultStem(wh);
   const html =
-    '<div class="alert i" style="margin-bottom:10px">导出内容：<b>' + esc(src.label) + '</b>，共 <b>' + st.paragraphs + '</b> 段 / <b>' + st.chars + '</b> 字。只改排版，不改文字。</div>' +
-    (st.paragraphs ? '' : '<div class="alert w">当前没有可导出的译文，请先完成翻译或校对。</div>') +
-    '<div style="margin-bottom:8px;font-size:13px;font-weight:600">格式模板（样例 .docx）</div>' +
-    '<div id="fmt-modal-tplbox">' + fmtTplInfoHtml(fmtGetTemplate()) + '</div>' +
+    '<div class="alert i" style="margin-bottom:10px"><b>输出与文档</b>：先勾选要用的段落，再复制、导出 Markdown、生成 Word 或 PDF；文字只按勾选内容取用，不改写。</div>' +
+    '<div style="font-size:13px;font-weight:600;margin-bottom:6px">1. 选择内容 <span id="out-picked-count" style="font-weight:400;color:var(--tx3);font-size:12px"></span></div>' +
+    '<div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap">' +
+      '<button class="btn sm gray" id="copy-all">全选</button>' +
+      '<button class="btn sm gray" id="copy-none">全不选</button>' +
+      '<button class="btn sm gray" id="copy-core">' + (wh === 'work' ? '仅修订后译文' : '仅译文正文') + '</button>' +
+    '</div>' +
+    (checks ? '<div style="max-height:31vh;overflow:auto;border:1px solid var(--bd);border-radius:8px">' + checks + '</div>' : '<div class="alert w">当前没有可导出的内容，请先完成校对或翻译。</div>') +
+    '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center">' +
+      '<label style="font-size:13px;color:var(--tx2)">文件名</label>' +
+      '<input id="out-filename" type="text" value="' + esc(defStem) + '" placeholder="给文件起个名字（可不写扩展名）" style="flex:1;min-width:200px">' +
+      '<span style="font-size:11.5px;color:var(--tx3)">自动加 .docx / .pdf / .md</span>' +
+    '</div>' +
+    (typeof citeBlockForDialog === 'function' ? '<div style="margin-top:8px">' + citeBlockForDialog() + '</div>' : '') +
+    '<div style="margin-top:10px;font-size:13px;font-weight:600">2. 文档模板（可选）</div>' +
+    '<div id="out-tplbox">' + fmtTplInfoHtml(fmtGetTemplate()) + '</div>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">' +
-      '<input type="file" id="fmt-modal-file" accept=".docx" style="max-width:260px">' +
-      '<button class="btn gray sm" id="fmt-modal-clear">清除模板</button>' +
+      '<input type="file" id="out-tpl-file" accept=".docx" style="max-width:250px">' +
+      '<button class="btn gray sm" id="out-tpl-clear">清除模板</button>' +
     '</div>' +
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px">' +
-      '<button class="btn pri" id="fmt-gen-docx"' + (st.paragraphs ? '' : ' disabled') + '>📄 生成 Word (.docx)</button>' +
-      '<button class="btn pri" id="fmt-gen-pdf"' + (st.paragraphs ? '' : ' disabled') + '>📄 生成 PDF (.pdf)</button>' +
+      '<button class="btn pri" id="copy-do">📋 复制所选</button>' +
+      '<button class="btn" id="out-md">📤 导出 Markdown</button>' +
+      '<button class="btn pri" id="out-docx">📄 生成 Word (.docx)</button>' +
+      '<button class="btn pri" id="out-pdf">📄 生成 PDF (.pdf)</button>' +
+      '<button class="btn gray" id="copy-cancel">关闭</button>' +
     '</div>' +
     '<div id="fmt-status" style="margin-top:10px;font-size:12.5px;color:var(--tx2)"></div>' +
     '<div class="alert i" style="margin-top:10px;font-size:12px">模板只复制字体、字号、行距、段落缩进、页边距等格式；不会把样例里的文字和图片带进成稿。</div>';
-  modal('套模板生成 Word / PDF', html);
-  const fi = document.querySelector('#fmt-modal-file');
+  modal('📋 输出与文档（复制 / Word / PDF）', html);
+  const box = function(i){ return document.querySelector('.copy-sec[data-i="' + i + '"]'); };
+  const picked = function(){ return sections.filter(function(s, i){ const b = box(i); return b && b.checked; }); };
+  const pickedText = function(){
+    const p = picked();
+    if(!p.length) return '';
+    let text = p.map(function(s){ return s.content; }).join('\n\n');
+    if(typeof citeBuildFromDialog === 'function'){
+      try { const h = citeBuildFromDialog(); if(h) text = h + '\n\n' + text; } catch(e){}
+    }
+    return text;
+  };
+  const updateCount = function(){
+    const n = picked().length;
+    const el = document.querySelector('#out-picked-count');
+    if(el) el.textContent = '已选 ' + n + ' / ' + sections.length + ' 段';
+    const dis = !n;
+    ['#copy-do', '#out-md', '#out-docx', '#out-pdf'].forEach(function(sel){
+      const b = document.querySelector(sel);
+      if(b) b.disabled = dis;
+    });
+  };
+  document.querySelectorAll('.copy-sec').forEach(function(cb){ cb.onchange = updateCount; });
+  updateCount();
+  const fileName = function(){ const el = document.querySelector('#out-filename'); return el ? el.value : ''; };
+  $('#copy-cancel').onclick = closeModal;
+  $('#copy-all').onclick = function(){ sections.forEach(function(s, i){ box(i).checked = true; }); updateCount(); };
+  $('#copy-none').onclick = function(){ sections.forEach(function(s, i){ box(i).checked = false; }); updateCount(); };
+  $('#copy-core').onclick = function(){ sections.forEach(function(s, i){ box(i).checked = /修订后译文|终稿|定稿|译文正文/.test(s.title); }); updateCount(); };
+  if(typeof citeBindDialog === 'function'){ citeBindDialog(); }
+  $('#copy-do').onclick = async function(){
+    const p = picked();
+    if(!p.length){ toast('请至少勾选一段', 'w'); return; }
+    const text = pickedText();
+    try{
+      await navigator.clipboard.writeText(text);
+      closeModal();
+      toast('已复制 ' + p.length + ' 段（' + text.length + ' 字）');
+    }catch(e){ toast('复制失败，请手动选中文本', 'e'); }
+  };
+  $('#out-md').onclick = function(){
+    const text = pickedText();
+    if(!text){ toast('请至少勾选一段', 'w'); return; }
+    const name = fmtOutName(wh, '.md', fileName());
+    dl(name, text, 'text/markdown');
+    fmtWorkspaceStatus('已导出 Markdown：' + name);
+    toast('Markdown 已导出：' + name, 'ok');
+  };
+  $('#out-docx').onclick = function(){
+    const text = pickedText();
+    if(!text){ toast('请至少勾选一段', 'w'); return; }
+    fmtGenerateDocx(wh, { text: text, fileName: fileName() });
+  };
+  $('#out-pdf').onclick = function(){
+    const text = pickedText();
+    if(!text){ toast('请至少勾选一段', 'w'); return; }
+    fmtGeneratePdf(wh, { text: text, fileName: fileName() });
+  };
+  const fi = document.querySelector('#out-tpl-file');
   if(fi){
     fi.onchange = async function(){
       const f = this.files && this.files[0];
       if(!f) return;
-      fmtSetModalStatus('正在识别样例格式…');
+      fmtWorkspaceStatus('正在识别样例格式…');
       try {
         const tpl = await fmtImportTemplateFile(f);
-        const box = document.querySelector('#fmt-modal-tplbox');
-        if(box) box.innerHTML = fmtTplInfoHtml(tpl);
+        const tb = document.querySelector('#out-tplbox');
+        if(tb) tb.innerHTML = fmtTplInfoHtml(tpl);
         fmtRenderSettings();
         const first = (tpl.summary || '').split('\n')[0];
-        fmtSetModalStatus('模板已导入：' + first);
+        fmtWorkspaceStatus('模板已导入：' + first);
         toast('样例格式已识别：' + first, 'ok');
       } catch(err){
         const msg = (err && err.message) ? err.message : String(err);
-        fmtSetModalStatus('模板导入失败：' + msg);
+        fmtWorkspaceStatus('模板导入失败：' + msg);
         toast('模板导入失败：' + msg, 'e');
       }
       this.value = '';
     };
   }
-  const cb = document.querySelector('#fmt-modal-clear');
-  if(cb){
-    cb.onclick = function(){
+  const tclr = document.querySelector('#out-tpl-clear');
+  if(tclr){
+    tclr.onclick = function(){
       fmtClearTemplate();
-      const box = document.querySelector('#fmt-modal-tplbox');
-      if(box) box.innerHTML = fmtTplInfoHtml(null);
+      const tb = document.querySelector('#out-tplbox');
+      if(tb) tb.innerHTML = fmtTplInfoHtml(null);
       fmtRenderSettings();
-      fmtSetModalStatus('已清除模板，将使用默认格式');
+      fmtWorkspaceStatus('已清除模板，将使用默认格式');
     };
   }
-  const dx = document.querySelector('#fmt-gen-docx');
-  if(dx) dx.onclick = function(){ fmtGenerateDocx(FMT_MODAL_WHERE); };
-  const dp = document.querySelector('#fmt-gen-pdf');
-  if(dp) dp.onclick = function(){ fmtGeneratePdf(FMT_MODAL_WHERE); };
 }
 function fmtInit(){
   const fi = document.querySelector('#fmt-set-file');
@@ -1362,6 +1483,12 @@ function fmtInit(){
   if(b1) b1.onclick = function(){ fmtOpenModal('work'); };
   const b2 = document.querySelector('#ts-btn-docfmt');
   if(b2) b2.onclick = function(){ fmtOpenModal('trans'); };
+  const bc = document.querySelector('#btn-copy');
+  if(bc) bc.onclick = function(){ if(!LAST_OUT){ toast('还没有结果可复制'); return; } fmtOpenModal('work'); };
+  const bm = document.querySelector('#btn-md');
+  if(bm) bm.onclick = function(){ if(!LAST_OUT){ toast('还没有结果可导出'); return; } fmtOpenModal('work'); };
+  const tm = document.querySelector('#ts-btn-export-md');
+  if(tm) tm.onclick = function(){ if(!TS_LAST_OUT){ toast('还没有译文', 'e'); return; } fmtOpenModal('trans'); };
   fmtRenderSettings();
 }
 window.FMTExport = {
@@ -1377,6 +1504,8 @@ window.FMTExport = {
   renderPdf: fmtRenderPdf,
   buildPdfBlob: fmtBuildPdfBlob,
   sourceInfo: fmtSourceInfo,
+  workspaceSections: fmtWorkspaceSections,
+  outName: fmtOutName,
   openModal: fmtOpenModal,
   defaultProfile: fmtDefaultProfile
 };
