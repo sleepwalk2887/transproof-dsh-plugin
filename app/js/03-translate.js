@@ -326,6 +326,14 @@ async function tsRun(){
     }, 'trans', draftOv());
     hideProgress('ts-');
     TS_LAST_OUT = text;
+    try{
+      if(TS_FILES.src && TS_FILES.src.chapters){
+        var _chs = TS_FILES.src.chapters;
+        var _idx = -1;
+        for(var _i = 0; _i < _chs.length; _i++){ if(_chs[_i] && _chs[_i].text === src){ _idx = _i; break; } }
+        if(_idx >= 0){ _chs[_idx]._translated = true; _chs[_idx]._transText = text; }
+      }
+    }catch(e){}
     $('#ts-out').style.whiteSpace = '';
     $('#ts-out').innerHTML = md(text);
     $('#ts-s-time').textContent = ((Date.now()-t0)/1000).toFixed(1) + ' 秒';

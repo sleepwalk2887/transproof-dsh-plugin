@@ -796,6 +796,7 @@ function saveTask(){
     const has = snap.work.src || snap.work.dst || snap.work.extra || snap.trans.src || snap.work.out || snap.files.src || snap.files.dst || snap.files.tsSrc || snap.pipe;
     if(has){
       if(typeof fvSaveTask === 'function') fvSaveTask(snap);
+      try{ if(typeof dockTouchTask === 'function') dockTouchTask(snap); }catch(e){}
       try{ localStorage.setItem(LS_TASK, JSON.stringify(snap)); }
       catch(e){ if(typeof console !== 'undefined') console.warn('localStorage 配额不足，已转存 IndexedDB 保险库'); }
     } else {
@@ -835,6 +836,7 @@ function restoreTask(s){
   saveTask();
   if(typeof syncOutView === 'function') syncOutView(); // v4.30.0：恢复结果后同步刷新视图切换条
   if(typeof fvHydrateRestored === 'function') fvHydrateRestored();
+  try{ if(typeof TranslatorNotes !== 'undefined' && LAST_OUT) TranslatorNotes.restore(LAST_OUT, $('#src').value, $('#dst').value); }catch(e){}
 }
 async function promptResumeTask(){
   try{

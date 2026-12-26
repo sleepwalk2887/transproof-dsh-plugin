@@ -220,7 +220,16 @@ async function callModel(sys, user, onDelta, which, ov){
   const ctrl = new AbortController();
   // 按调用方归属各自的中断控制器，避免校对页/翻译页互相误中断
   if(which === 'trans'){ TS_ABORT = ctrl; } else { ABORT = ctrl; }
-  const timer = setTimeout(() => ctrl.abort(), (CFG.timeout || 180) * 1000);
+  /* v4.66.0：超时改为「无新内容」看门狗，而不是总时长。
+     一校输出/思考可能超过设置秒数，只要还在持续返回内容就不能被切断；
+     真正卡住（连续 timeout 秒没有新数据）才 abort。 */
+  const timeoutMs = (CFG.timeout || 180) * 1000;
+  let timer = null, timedOut = false;
+  const armTimeout = () => {
+    if(timer) clearTimeout(timer);
+    timer = setTimeout(() => { timedOut = true; ctrl.abort(); }, timeoutMs);
+  };
+  armTimeout();
   try{
     const r = await fetch(((ov && ov.baseUrl) || CFG.baseUrl).replace(/\/+$/,'') + '/chat/completions', {
       method:'POST',
@@ -244,11 +253,13 @@ async function callModel(sys, user, onDelta, which, ov){
       if(r.status === 429) msg += '\n\n原因：请求过于频繁。稍等片刻再试。';
       throw new Error(msg);
     }
+    armTimeout(); // 收到响应头后重新计时，给正文读取留完整超时窗口
     const rd = r.body.getReader(), dec = new TextDecoder();
     let buf = '', full = '', usage = null;
     while(true){
       const { done, value } = await rd.read();
       if(done) break;
+      armTimeout(); // 每收到一块新内容就重置看门狗：长回答不会被总时长误杀
       buf += dec.decode(value, { stream:true });
       const lines = buf.split('\n');
       buf = lines.pop();
@@ -268,8 +279,15 @@ async function callModel(sys, user, onDelta, which, ov){
       }
     }
     return { text: full, usage };
+  } catch(err){
+    if(err && err.name === 'AbortError' && timedOut){
+      const e = new Error('请求超时（连续 ' + (CFG.timeout || 180) + ' 秒没有收到新内容）');
+      e.name = 'TimeoutError';
+      throw e;
+    }
+    throw err;
   } finally {
-    clearTimeout(timer);
+    if(timer) clearTimeout(timer);
     if(which === 'trans'){ TS_ABORT = null; } else { ABORT = null; }
   }
 }
@@ -641,6 +659,8 @@ async function run(extOnly){
       }
     }
     saveTask();
+    // v4.65：校对完成后生成「译者注 · 术语」卡片（本地解析术语/词库，零额外调用）
+    try{ if(typeof TranslatorNotes !== 'undefined') TranslatorNotes.render({ proof:_ft, src:$('#src').value, dst:dst }); }catch(e){}
     if(typeof syncOutView === 'function') syncOutView(); // v4.30.0：亮出「📄 文档 / 📊 三栏对照」切换条
     const tokTxt = usage
       ? '输入 ' + fmt(usage.prompt_tokens||0) + ' + 输出 ' + fmt(usage.completion_tokens||0) + ' = ' + fmt(usage.total_tokens||0) + ' tokens'
@@ -704,13 +724,13 @@ async function run(extOnly){
     if(!isAbort){
       if(/Failed to fetch|NetworkError|Load failed/i.test(msg)){
         msg = '无法连接到模型接口。\n\n可能原因：\n· 网络不通，或接口地址（Base URL）填错了\n· 浏览器插件（广告拦截、隐私防护）拦截了请求，可尝试无痕窗口\n· 服务商临时不可用\n\n请到「设置」页点「测试连接」进一步排查。';
-      }else if(/timed out|timeout/i.test(msg)){
-        msg = '请求超时。可到「设置」页把「超时（秒）」调大后重试；若文本过长，建议拆分成两三次校对。';
+      }else if(/timed out|timeout|超时/i.test(msg)){
+        msg = '请求超时：连续 ' + (CFG.timeout || 180) + ' 秒没有收到模型的新内容。可到「设置」页把「超时（秒）」调大后重试；只要模型还在持续返回内容，校对就不会再被总时长切断。';
       }
     }
     hideProgress();
     out.innerHTML = '<div class="alert ' + (isAbort ? 'w' : 'e') + '">' +
-      (isAbort ? '已停止，或请求超时（当前上限 ' + CFG.timeout + ' 秒，可在设置页调大）。' : esc(msg).replace(/\n/g,'<br>')) + '</div>';
+      (isAbort ? '已停止。' : esc(msg).replace(/\n/g,'<br>')) + '</div>';
     $('#outHint').textContent = isAbort ? '已停止' : '出错';
   }finally{
     PAUSE_REQUESTED = false;
@@ -759,6 +779,7 @@ async function continueRun(){
     renderPostBar();
     syncToProject(full2, $('#dst').value);
     saveTask();
+    try{ if(typeof TranslatorNotes !== 'undefined') TranslatorNotes.render({ proof:LAST_OUT, src:$('#src').value, dst:$('#dst').value }); }catch(e){}
     $('#outHint').textContent = '完成（续写）· ' + new Date().toLocaleTimeString('zh-CN');
   }catch(err){
     hideProgress();

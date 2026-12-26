@@ -7,7 +7,7 @@
    ═══════════════════════════════════════════════════════════════ */
 (function(){
   var DB_NAME = 'tp-file-vault';
-  var DB_VER = 1;
+  var DB_VER = 2; // v4.65：新增 books 仓库（多书续译看板/存储管理）
   var _dbP = null;
 
   function openDB(){
@@ -19,6 +19,7 @@
         var db = rq.result;
         if(!db.objectStoreNames.contains('files')) db.createObjectStore('files', { keyPath: 'key' });
         if(!db.objectStoreNames.contains('kv')) db.createObjectStore('kv', { keyPath: 'key' });
+        if(!db.objectStoreNames.contains('books')) db.createObjectStore('books', { keyPath: 'id' });
       };
       rq.onsuccess = function(){ res(rq.result); };
       rq.onerror = function(){ rej(rq.error || new Error('idb open error')); };
@@ -195,9 +196,10 @@
     return openDB().then(function(db){
       return new Promise(function(res){
         try{
-          var tx = db.transaction(['files', 'kv'], 'readwrite');
+          var tx = db.transaction(['files', 'kv', 'books'], 'readwrite');
           tx.objectStore('files').clear();
           tx.objectStore('kv').clear();
+          if(tx.objectStore('books')) tx.objectStore('books').clear();
           tx.oncomplete = function(){ res(true); };
           tx.onerror = function(){ res(false); };
           tx.onabort = function(){ res(false); };
@@ -205,6 +207,45 @@
       });
     }).catch(function(){ return false; });
   }
+
+
+  /* ── v4.65 通用仓库访问 + 多书书架（books） ── */
+  function fvRawAll(store){
+    if(!window.indexedDB) return Promise.resolve([]);
+    return withStore(store, 'readonly', function(os){ return os.getAll(); }).then(function(r){ return r || []; }).catch(function(){ return []; });
+  }
+  function fvRawGet(store, key){
+    if(!window.indexedDB) return Promise.resolve(null);
+    return withStore(store, 'readonly', function(os){ return os.get(key); }).then(function(r){ return r || null; }).catch(function(){ return null; });
+  }
+  function fvRawPut(store, rec){
+    if(!window.indexedDB || !rec) return Promise.resolve(false);
+    return withStore(store, 'readwrite', function(os){ return os.put(rec); }).then(function(){ return true; }).catch(function(){ return false; });
+  }
+  function fvRawDel(store, key){
+    if(!window.indexedDB) return Promise.resolve(false);
+    return withStore(store, 'readwrite', function(os){ return os.delete(key); }).then(function(){ return true; }).catch(function(){ return false; });
+  }
+  function fvBookPut(rec){
+    if(!rec || !rec.id) return Promise.resolve(false);
+    return fvRawPut('books', rec);
+  }
+  function fvBookGet(id){ return fvRawGet('books', id); }
+  function fvBookDel(id){ return fvRawDel('books', id); }
+  function fvBookAll(){
+    return fvRawAll('books').then(function(list){
+      return list.slice().sort(function(a,b){ return (b.updatedAt||0) - (a.updatedAt||0); });
+    });
+  }
+
+  window.fvRawAll = fvRawAll;
+  window.fvRawGet = fvRawGet;
+  window.fvRawPut = fvRawPut;
+  window.fvRawDel = fvRawDel;
+  window.fvBookPut = fvBookPut;
+  window.fvBookGet = fvBookGet;
+  window.fvBookDel = fvBookDel;
+  window.fvBookAll = fvBookAll;
 
   window.fvPutFile = fvPutFile;
   window.fvGetFile = fvGetFile;

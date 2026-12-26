@@ -557,6 +557,76 @@ header::before{content:"";position:absolute;top:0;left:0;right:0;height:4px;z-in
   table.g-table td,table.g-table th{padding:8px 6px}
 }
 
+
+/* ═══ v4.65.0 书架 / 文件柜 ═══ */
+.dock-ov{position:fixed;inset:0;z-index:1200;background:rgba(8,14,20,.74);backdrop-filter:blur(7px);display:none;align-items:center;justify-content:center;padding:20px}
+.dock-ov.on{display:flex}
+.dock-panel{width:min(820px,96vw);max-height:88vh;overflow:auto;border-radius:20px;padding:26px 26px 20px;position:relative;background:linear-gradient(180deg,rgba(255,255,255,.98),rgba(245,250,248,.98));color:#1d2a2a;box-shadow:0 30px 80px rgba(0,0,0,.42);animation:dockIn .4s cubic-bezier(.2,.9,.2,1) both}
+html[data-theme="dark"] .dock-panel{background:linear-gradient(180deg,#1c2630,#161e26);color:#e7f0ee}
+@keyframes dockIn{from{opacity:0;transform:translateY(18px) scale(.98)}to{opacity:1;transform:none}}
+.dock-x{position:absolute;right:16px;top:14px;border:none;background:transparent;font-size:17px;cursor:pointer;color:#7d8f8f;padding:4px 7px;border-radius:8px}
+.dock-x:hover{background:rgba(127,127,127,.14)}
+.dock-head{text-align:center;margin-bottom:16px}
+.dock-deco{font-size:12px;letter-spacing:6px;color:#6bb39f;opacity:.85}
+.dock-hi{font-size:24px;font-weight:800;margin-top:8px;letter-spacing:.5px;animation:dkUp .55s .05s both}
+.dock-sub{font-size:13.5px;color:#6b7b7b;margin-top:7px;animation:dkUp .55s .15s both}
+html[data-theme="dark"] .dock-sub{color:#93a8a7}
+@keyframes dkUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.dock-list{margin-top:6px}
+.dock-card{display:flex;align-items:center;gap:14px;padding:14px 15px;border:1px solid #dce8e4;border-radius:14px;margin-bottom:10px;background:#fff;animation:dkUp .55s both;transition:.18s}
+.dock-card:hover{border-color:#37a78b;transform:translateY(-1px);box-shadow:0 8px 22px rgba(0,0,0,.09)}
+html[data-theme="dark"] .dock-card{background:#202b35;border-color:#30404e}
+.dock-ico{width:48px;height:60px;border-radius:8px;background:linear-gradient(160deg,#5fbfa6,#2f7f6b);display:flex;align-items:center;justify-content:center;font-size:24px;flex:none;box-shadow:0 5px 12px rgba(0,0,0,.2)}
+.dock-mid{flex:1;min-width:0}
+.dock-title{font-weight:800;font-size:15.5px;display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dock-tag{font-size:10.5px;font-weight:700;background:rgba(47,127,107,.14);color:#2f7f6b;padding:1px 7px;border-radius:8px;flex:none}
+html[data-theme="dark"] .dock-tag{color:#7fd3b8;background:rgba(127,211,184,.14)}
+.dock-meta{font-size:12.2px;color:#718382;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dock-bar{height:6px;border-radius:4px;background:#e3ece9;overflow:hidden;margin-top:8px}
+.dock-bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#37a78b,#8ad9c1);transition:width .4s}
+.dock-acts{display:flex;gap:6px;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.dock-empty{text-align:center;padding:24px 10px;color:#768787;font-size:13.5px}
+.dock-foot{display:flex;align-items:center;gap:9px;margin-top:12px;flex-wrap:wrap}
+.dock-tip{font-size:12px;color:#889998;margin-left:auto}
+/* 进度待办页 */
+#shelf-count,#store-books-count{font-size:12px;font-weight:500;color:#2f7f6b;background:rgba(47,127,107,.12);padding:1px 8px;border-radius:9px;margin-left:6px}
+/* 文件柜页 */
+.store-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.store-stat{font-size:13px;color:#5f7373;flex:1;min-width:180px}
+.store-bar-wrap{width:100%;height:7px;border-radius:4px;background:var(--bd,#dfe7e7);overflow:hidden;margin-bottom:4px}
+.store-bar{height:100%;width:0;border-radius:4px;background:linear-gradient(90deg,#e2a23b,#f3cf7a);transition:width .4s}
+.store-quota{font-size:12px;color:#7b8d8d;margin-bottom:10px}
+.store-folder{border:1px solid var(--bd,#dfe7e7);border-radius:14px;padding:14px 15px;margin-bottom:12px;background:var(--bg,#fff)}
+.sf-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.sf-name{font-weight:800;font-size:15px;display:flex;align-items:center;gap:8px}
+.sf-size{font-size:12px;color:#7b8d8d;flex:none}
+.sf-meta{font-size:12.2px;color:#7b8d8d;margin-top:4px}
+.sf-files{margin-top:9px;border-top:1px dashed var(--bd,#dfe7e7);padding-top:8px}
+.store-file-row{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;padding:3px 0;color:#5f7373}
+.sf-acts{display:flex;gap:7px;flex-wrap:wrap;margin-top:11px}
+.store-cache-row{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--bd,#dfe7e7);border-radius:10px;margin-bottom:7px;font-size:12.8px}
+.sc-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc-name code{font-size:11px;color:#889998;margin-left:5px}
+.sc-size{font-size:11.5px;color:#7b8d8d;flex:none}
+@media (max-width:700px){.dock-card{flex-wrap:wrap}.dock-acts{width:100%;justify-content:flex-start}}
+/* 译者注 */
+.tn-box{margin:18px 0 4px;border:1px solid var(--bd,#dfe7e7);border-radius:14px;padding:14px 15px;background:var(--card,#f8fbfa)}
+.tn-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.tn-title{font-weight:800;font-size:14.5px}
+.tn-count{font-size:11.5px;color:var(--ac,#2f7f6b);background:rgba(47,127,107,.12);padding:1px 7px;border-radius:9px;margin-left:4px}
+.tn-hint{font-size:11.5px;color:var(--mut,#6b7b7b);flex:1}
+.tn-btns{display:flex;gap:6px}
+.tn-item{display:flex;align-items:flex-start;gap:10px;padding:10px 11px;border:1px solid transparent;border-radius:10px;margin-top:7px;background:var(--bg,#fff);cursor:pointer;transition:.15s}
+.tn-item:hover{border-color:var(--bd,#dfe7e7)}
+.tn-item.sel{border-color:var(--ac,#2f7f6b);background:rgba(47,127,107,.08)}
+.tn-body{flex:1;min-width:0;font-size:13.2px;line-height:1.68}
+.tn-row{display:flex;gap:8px}
+.tn-k{flex:none;font-size:11px;color:var(--mut,#6b7b7b);background:rgba(127,127,127,.12);border-radius:6px;padding:1px 7px;height:20px;line-height:18px;margin-top:1px}
+.tn-name{color:var(--ac,#2f7f6b)}
+.tn-orig{margin-left:12px;color:var(--mut,#6b7b6b);font-size:12.5px}
+.tn-orig code{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.tn-copy{flex:none}
+@media (max-width:700px){.dk-card{gap:10px}.dk-fold{flex-wrap:wrap}.tn-orig{display:block;margin-left:0}}
 </style>
 </head>
 <body>
@@ -575,6 +645,8 @@ header::before{content:"";position:absolute;top:0;left:0;right:0;height:4px;z-in
     <button data-page="p-prompt">Prompt 库 <span style="font-size:11px;background:var(--ac);color:#fff;padding:1px 5px;border-radius:8px;margin-left:2px;vertical-align:middle">新</span></button>
     <button data-page="p-set">设置</button>
     <button data-page="p-help">使用指南</button>
+    <button data-page="p-dock" title="正在翻译的书籍进度与待办">进度待办 <span style="font-size:11px;background:#e2a23b;color:#fff;padding:1px 5px;border-radius:8px;margin-left:2px;vertical-align:middle">新</span></button>
+    <button data-page="p-store" title="在线缓存文件与本地保存">文件柜 <span style="font-size:11px;background:#e2a23b;color:#fff;padding:1px 5px;border-radius:8px;margin-left:2px;vertical-align:middle">新</span></button>
   </nav>
   <div class="spacer"></div>
   <button class="theme-btn" id="themeToggle" title="切换明暗主题：自动 / 深色 / 浅色">🌓</button>
@@ -1389,7 +1461,7 @@ Entfremdung | 异化 | 马克思；与 Verfremdung「间离」区分"></textarea
         <div style="flex:0 0 230px"><label class="f">原文最大字数（翻译）</label><input id="maxInChars" type="number" value="80000" min="10000" step="10000"><div style="font-size:11px;color:var(--tx3);margin-top:3px">超过会被截断；实际能翻多长取决于模型上下文</div></div>
         <div style="flex:0 0 230px"><label class="f">单次最大输出 tokens</label><input id="maxTok" type="number" value="16000" min="512" step="512"><div style="font-size:11px;color:var(--tx3);margin-top:3px">不够会被截断。中文 1 字 ≈ 1.5 token</div></div>
         <div style="flex:0 0 190px"><label class="f">温度（越低越稳）</label><input id="temp" type="number" value="0.3" min="0" max="2" step="0.1"></div>
-        <div style="flex:0 0 190px"><label class="f">超时（秒）</label><input id="timeout" type="number" value="180" min="30" step="30"></div>
+        <div style="flex:0 0 190px"><label class="f" title="连续这么多秒没收到模型的新内容才算超时；只要持续返回内容，长回答不会被打断">无响应超时（秒）</label><input id="timeout" type="number" value="180" min="30" step="30"></div>
         <div style="flex:3;min-width:260px"><label class="f">结果推送 Webhook（可选 · 校对完成后 POST 结果到此地址）</label><input id="webhook" placeholder="https://你的服务器/接收接口"></div>
       </div>
 <div style="border-top:1px dashed var(--bd);margin:14px 0 0;padding-top:12px">
@@ -1921,6 +1993,10 @@ Entfremdung | 异化 | 马克思；与 Verfremdung「间离」区分"></textarea
           <tr><td><b>近期</b></td><td><b>原文件保险库</b>：上传的原文件与任务快照存入 IndexedDB，刷新/更新后恢复原文件（_epub/_zipBytes 补回），不再丢工作</td><td>✅ 已上线（v4.61.0）</td></tr>
           <tr><td><b>近期</b></td><td><b>误译批注防错</b>：批注只按修改前原文核对 + 过滤只补外文括注/补人名的伪误译 + 专名与术语冲突提醒</td><td>🟡 本地完成，待 Cloudflare 重新授权后上线（v4.62.0）</td></tr>
           <tr><td><b>近期</b></td><td><b>输出与文档统一工作台</b>：复制结果、导出 Markdown、生成 Word/PDF 共用一个弹窗，分节勾选内容 + 自定义文件名 + 套用样例 .docx 模板</td><td>✅ 已上线（v4.64.0）</td></tr>
+          <tr><td><b>近期</b></td><td><b>进度待办书架</b>：开屏问候后逐本列出正在翻译的书，点一本就恢复扫描进度与断点直接续译；动画与开屏同款错峰入场</td><td>✅ 已上线（v4.65.0）</td></tr>
+          <tr><td><b>近期</b></td><td><b>文件柜</b>：一本书一个文件夹，集中查看原文件副本、进度与缓存，可续译、备份导出/导入、改名、删除，还能一键清理临时缓存</td><td>✅ 已上线（v4.65.0）</td></tr>
+          <tr><td><b>近期</b></td><td><b>译者注术语卡</b>：校对完成后自动列出术语四件套（名称 / 原文 / 是什么 / 中文语境），中文语境一致时自动省略，可单条或全部复制</td><td>✅ 已上线（v4.65.0）</td></tr>
+          <tr><td><b>近期</b></td><td><b>一校超时修复</b>：长回答改为「连续 N 秒没收到新内容」才超时，模型持续返回就一直等，不再被固定总时长误杀；真卡住会明确提示去设置调大「无响应超时」</td><td>✅ 已上线（v4.66.0）</td></tr>
                     <tr><td><b>云端版</b></td><td><b>改动留痕、可回溯</b>：每次重要校对留下不可篡改的备份点，谁改了什么、当时发生了什么都能查，不再靠猜</td><td>规划中</td></tr>
         </tbody>
       </table>
@@ -1935,6 +2011,40 @@ Entfremdung | 异化 | 马克思；与 Verfremdung「间离」区分"></textarea
 </div>
 </section>
 
+
+<section class="page" id="p-dock">
+  <div class="hero"><h1>📖 进度待办</h1><p>正在翻译的书籍都在这里；选一本继续，不用重新扫描，直接接着上次的章节走。</p></div>
+  <div class="card">
+    <h3 style="display:flex;align-items:center;gap:8px">📚 进行中的书 <span id="shelf-count">共 0 本</span></h3>
+    <div id="shelf-list"><div class="dock-empty">正在读取书籍进度……</div></div>
+    <div class="dk-note">每本书保留：已翻章节、断点位置、上传的原文件副本、进度快照。点「继续翻译」会回到翻译页并恢复书稿与断点，不会重新扫描文件。</div>
+  </div>
+</section>
+
+<section class="page" id="p-store">
+  <div class="hero"><h1>🗂 文件柜</h1><p>一本书一个文件夹：把翻译中的书稿、原文件和缓存在这里保存或删除，看得见、找得到。</p></div>
+  <div class="card">
+    <div class="store-top">
+      <div class="store-stat" id="store-stat">正在统计……</div>
+      <button class="btn gray sm" id="store-refresh">刷新</button>
+      <button class="btn gray sm" id="store-export-all">⬇ 导出全部</button>
+      <button class="btn gray sm" id="store-import">⬆ 导入备份</button>
+      <input type="file" id="store-import-file" accept=".json,application/json" style="display:none">
+    </div>
+    <div class="store-bar-wrap"><div class="store-bar" id="store-bar"></div></div>
+    <div class="store-quota" id="store-quota">浏览器已用空间：正在估算……</div>
+    <h3 style="display:flex;align-items:center;gap:8px">📁 书籍文件夹 <span id="store-books-count">0 个文件夹</span></h3>
+    <div id="store-books"><div class="dock-empty">正在读取文件柜……</div></div>
+    <div class="dk-note">📌 这里的保存 = 写入浏览器本机存储（IndexedDB）；删除 = 移除这本书在本机存储里的副本，当前正在编辑的工作区不受影响。</div>
+  </div>
+  <div class="card">
+    <h3 style="display:flex;align-items:center;gap:10px">🧹 可清理的临时缓存
+      <button class="btn gray sm" id="store-clean-cache" style="margin-left:auto">一键清理临时缓存</button>
+    </h3>
+    <div id="store-cache"><div class="dock-empty">正在检查缓存……</div></div>
+    <div class="dk-note">清理只移除临时缓存（历史记录、快照等），不会删除书籍文件夹和当前任务快照。逐项删除可单独点「清理」。</div>
+  </div>
+</section>
 </main>
 
 <!-- ═══════════ 弹层 ═══════════ -->
@@ -1981,5 +2091,7 @@ Entfremdung | 异化 | 马克思；与 Verfremdung「间离」区分"></textarea
 <script src="js/27-layered-review.js"></script>
 <script src="js/29-format-export.js"></script>
 <script src="js/30-file-vault.js"></script>
+<script src="js/31-book-shelf.js"></script>
+<script src="js/32-translator-notes.js"></script>
 </body>
 </html>

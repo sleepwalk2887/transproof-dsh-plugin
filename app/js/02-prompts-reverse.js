@@ -7,6 +7,8 @@ $$('nav button').forEach(b => b.onclick = () => {
   if(b.dataset.page === 'p-term') renderTerms();
   if(b.dataset.page === 'p-set') renderDataStat();
   if(b.dataset.page === 'p-gloss') renderGloss();
+  if(b.dataset.page === 'p-dock' && typeof dockRenderShelf === 'function') dockRenderShelf();
+  if(b.dataset.page === 'p-store' && typeof storeRender === 'function') storeRender();
 });
 
 /* ═══════════════════════════════════════════════════════════════

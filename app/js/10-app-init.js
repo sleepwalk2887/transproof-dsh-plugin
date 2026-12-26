@@ -217,5 +217,9 @@ showSplash();
     for(const [k,id] of Object.entries(ck)){ if(d[k] !== undefined && $('#'+id)) $('#'+id).checked = !!d[k]; }
   }
   // 断点续传：检测上次任务快照，有则提示恢复
-  setTimeout(promptResumeTask, 400);
+  setTimeout(function(){
+    // v4.65：优先由书架接管启动恢复（旧「继续上次任务」弹窗兜底）
+    if(typeof dockBoot === 'function'){ try{ dockBoot(); }catch(e){ promptResumeTask(); } }
+    else promptResumeTask();
+  }, 400);
 })();

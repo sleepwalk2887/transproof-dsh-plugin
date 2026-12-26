@@ -89,8 +89,10 @@
         c.text = _body || translated;
         if(_notes && _notes.length) c._notes = _notes; else delete c._notes;
         any = true;
+        c._translated = true; // v4.65：书架/存储管理据此统计已译章节
         done[key] = 1;
         bookSave({ fileName: f.fileName || '', mode: mode, done: Object.keys(done) });
+        try{ if(typeof saveTask === 'function') saveTask(); }catch(e){} // 每章落盘，书架进度实时更新
         appendLog('✓ 第 ' + (i + 1) + ' 章完成');
       }catch(e){
         appendLog('✗ 第 ' + (i + 1) + ' 章失败：' + (e && e.message ? e.message : e));
