@@ -1236,12 +1236,31 @@ function fmtOutName(where, ext, custom){
 }
 function fmtWorkspaceSections(where){
   let list = [];
+  let proofText = '';
   try {
     if(where === 'work'){
-      const md = String((typeof LAST_OUT !== 'undefined' && LAST_OUT) ? LAST_OUT : '');
+      proofText = String((typeof LAST_OUT !== 'undefined' && LAST_OUT) ? LAST_OUT : '');
+      const md = proofText;
       if(md.trim()){
         list = (typeof splitSections === 'function') ? splitSections(md) : [{ title: '全文', content: md.trim() }];
         list.forEach(function(s){ s.checked = true; });
+      }
+      // v4.67.0：把校对生成的「译者注 · 术语」也纳入文档生成，作为可勾选/复制/导出的独立一节
+      if(typeof TranslatorNotes !== 'undefined' && typeof TranslatorNotes.current === 'function'){
+        const srcEl = document.querySelector('#src');
+        const dstEl = document.querySelector('#dst');
+        const notes = TranslatorNotes.current(proofText, srcEl ? srcEl.value : '', dstEl ? dstEl.value : '');
+        if(notes && notes.length){
+          const mdNotes = (typeof TranslatorNotes.toMarkdown === 'function') ? TranslatorNotes.toMarkdown(notes) : '';
+          if(mdNotes.trim()){
+            list.push({
+              title: '译者注 · 术语（' + notes.length + ' 条）',
+              content: mdNotes.trim(),
+              checked: true,
+              notes: true
+            });
+          }
+        }
       }
     } else {
       const raw = String((typeof TS_LAST_OUT !== 'undefined' && TS_LAST_OUT) ? TS_LAST_OUT : '');

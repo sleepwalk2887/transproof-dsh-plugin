@@ -8,6 +8,7 @@
 (function(){
   var LS_TN = 'tp.tnotes';
   var MAX_ITEMS = 12;
+  var lastItems = [];
 
   function _clean(s){
     return String(s || '')
@@ -19,6 +20,18 @@
   }
   function _clip(s, n){ s = _clean(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; }
   function _normKey(s){ return _clean(s).toLowerCase().replace(/[\s「」『』“”"'《》【】（）()：:，,；;。.·\-—]/g, ''); }
+  /* 中文语境与「是什么」或名称说的是同一件事时，按用户要求省略 */
+  function _zhText(it){
+    var zh = (it && it.zh ? it.zh : '').trim();
+    if(!zh) return '';
+    var nz = _normKey(zh);
+    if(nz === _normKey(it.what) || nz === _normKey(it.name) || nz === _normKey(it.orig)) return '';
+    // 「在本语境中译为「X」」而无额外解释时，与名称本身等价，省略
+    var core = zh.replace(/^在本语境中译为\s*[「『“"]?[^」』”"]+[」』”"]?[：:]?/, '').trim();
+    if(!core) return '';
+    if(_normKey(core) === _normKey(it.what) || _normKey(core) === _normKey(it.name) || _normKey(core) === _normKey(it.orig)) return '';
+    return zh;
+  }
   function _hasCJK(s){ return /[\u3400-\u9fff]/.test(s || ''); }
 
   function _sections(md){
@@ -237,9 +250,9 @@
     lines.push('名称：' + (it.name || ''));
     lines.push('原文：' + (it.orig || ''));
     lines.push('是什么：' + (it.what || ''));
-    var zh = (it.zh || '').trim();
+    var zh = _zhText(it);
     // 中文语境与其一致（或等同于名称/原文）时不体现
-    if(zh && _normKey(zh) !== _normKey(it.what) && _normKey(zh) !== _normKey(it.name) && _normKey(zh) !== _normKey(it.orig)){
+    if(zh){
       lines.push('中文语境：' + zh);
     }
     return lines.join('\n');
@@ -273,6 +286,7 @@
     opts = opts || {};
     var out = document.getElementById('out'); if(!out) return [];
     var items = parse(opts.proof || '', opts.src || '', opts.dst || '');
+    lastItems = items;
     var box = out.querySelector('#tn-box');
     if(!items.length){ if(box) box.remove(); return []; }
     box = _ensureBox(out);
@@ -284,8 +298,8 @@
       '</div>' +
       '<div class="tn-list">' +
         items.map(function(it, i){
-          var zh = (it.zh || '').trim();
-          var showZh = zh && _normKey(zh) !== _normKey(it.what) && _normKey(zh) !== _normKey(it.name) && _normKey(zh) !== _normKey(it.orig);
+          var zh = _zhText(it);
+          var showZh = !!zh;
           return '<div class="tn-item" data-i="' + i + '" tabindex="0">' +
             '<div class="tn-body">' +
               '<div class="tn-row"><span class="tn-k">名称</span><b class="tn-name">' + esc(it.name) + '</b><span class="tn-orig">原文：<code>' + esc(it.orig) + '</code></span></div>' +
@@ -332,6 +346,7 @@
         if(c && Array.isArray(c.items) && c.src === String(src || '').slice(0, 120)) items = c.items;
       }catch(e){}
     }
+    lastItems = items;
     var out = document.getElementById('out'); if(!out) return items;
     if(!items.length){ var ob = out.querySelector('#tn-box'); if(ob) ob.remove(); return []; }
     var box = _ensureBox(out);
@@ -339,8 +354,8 @@
       '<div class="tn-head"><span class="tn-title">📝 译者注 · 术语 <span class="tn-count">' + items.length + ' 条</span></span>' +
       '<span class="tn-hint">上次校对生成</span><span class="tn-btns"><button class="btn gray sm" id="tn-copy-sel">复制选中</button><button class="btn pri sm" id="tn-copy-all">复制全部</button></span></div>' +
       '<div class="tn-list">' + items.map(function(it, i){
-        var zh = (it.zh || '').trim();
-        var showZh = zh && _normKey(zh) !== _normKey(it.what) && _normKey(zh) !== _normKey(it.name) && _normKey(zh) !== _normKey(it.orig);
+        var zh = _zhText(it);
+        var showZh = !!zh;
         return '<div class="tn-item" data-i="' + i + '" tabindex="0"><div class="tn-body">' +
           '<div class="tn-row"><span class="tn-k">名称</span><b class="tn-name">' + esc(it.name) + '</b><span class="tn-orig">原文：<code>' + esc(it.orig) + '</code></span></div>' +
           '<div class="tn-row"><span class="tn-k">是什么</span><span>' + esc(it.what) + '</span></div>' +
@@ -361,5 +376,21 @@
     return items;
   }
 
-  window.TranslatorNotes = { render: render, restore: restore, parse: parse, formatItem: formatItem, copyAll: function(){ var box = document.getElementById('tn-box'); if(box){ var b = box.querySelector('#tn-copy-all'); if(b) b.click(); } } };
+  function current(proof, src, dst){
+    var items = parse(proof || '', src || '', dst || '');
+    if(!items.length && lastItems.length) items = lastItems;
+    if(!items.length){
+      try{
+        var c = JSON.parse(localStorage.getItem(LS_TN) || 'null');
+        if(c && Array.isArray(c.items) && c.items.length && (!src || c.src === String(src || '').slice(0, 120))) items = c.items;
+      }catch(e){}
+    }
+    return items || [];
+  }
+  function toMarkdown(list){
+    list = list || lastItems || [];
+    if(!list.length) return '';
+    return '## 译者注 · 术语\n\n' + list.map(formatItem).join('\n\n');
+  }
+  window.TranslatorNotes = { render: render, restore: restore, parse: parse, current: current, toMarkdown: toMarkdown, formatItem: formatItem, copyAll: function(){ var box = document.getElementById('tn-box'); if(box){ var b = box.querySelector('#tn-copy-all'); if(b) b.click(); } } };
 })();
