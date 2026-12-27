@@ -70,7 +70,7 @@ function tsRenderSrcBar(){
       f.chapters.map((c,i) => '<option value="' + i + '">' + esc((c.title||'').slice(0,30)) + '</option>').join('') + '</select>';
     $('#ts-chapSel').onchange = e => {
       const idx = +e.target.value;
-      $('#ts-src').value = idx < 0 ? f.fullText : f.chapters[idx].text;
+      $('#ts-src').value = idx < 0 ? f.fullText : (f.chapters[idx]._srcText || f.chapters[idx].text);
     };
   }
   const _bb = $('#ts-btn-book'); if(_bb){ _bb.disabled = !(f.kind === 'epub' && f.chapters && f.chapters.length > 0); } const _bp = $('#ts-btn-proof'); if(_bp){ _bp.disabled = !(f.kind === 'epub' && f.chapters && f.chapters.length > 0 && f.chapters.some(x => x && (x.text||'').trim())); }
@@ -330,7 +330,7 @@ async function tsRun(){
       if(TS_FILES.src && TS_FILES.src.chapters){
         var _chs = TS_FILES.src.chapters;
         var _idx = -1;
-        for(var _i = 0; _i < _chs.length; _i++){ if(_chs[_i] && _chs[_i].text === src){ _idx = _i; break; } }
+        for(var _i = 0; _i < _chs.length; _i++){ if(_chs[_i] && (_chs[_i]._srcText || _chs[_i].text) === src){ _idx = _i; break; } }
         if(_idx >= 0){ _chs[_idx]._translated = true; _chs[_idx]._transText = text; }
       }
     }catch(e){}

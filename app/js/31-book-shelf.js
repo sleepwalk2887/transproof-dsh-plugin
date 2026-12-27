@@ -124,8 +124,11 @@
     }catch(e){ return Promise.resolve(); }
   }
   function dockTouchTask(snap){
-    _touchChain = _touchChain.then(function(){ return _doTouch(snap); }).catch(function(){});
-    return _touchChain;
+    var run = _touchChain.then(function(){ return _doTouch(snap); }).catch(function(){});
+    _touchChain = run;
+    // 落盘完成后主动刷新当前可见的书架/文件柜/开屏书架，避免页面停留在旧进度
+    run.then(_refreshViews).catch(function(){});
+    return run;
   }
 
   function _kindLabel(k){ return ({ epub:'EPUB', docx:'DOCX', pdf:'PDF', txt:'TXT', md:'MD' })[k] || String(k || '文件').toUpperCase(); }
@@ -215,12 +218,17 @@
     var el = document.getElementById('dock-ov');
     if(el){ el.classList.remove('on'); el.classList.remove('pending'); }
   }
-  function _refreshViews(){
-    if(document.getElementById('dock-ov') && document.getElementById('dock-ov').classList.contains('on')){
-      fvBookAll().then(function(list){ _overlayBooks = list; dockShowOverlay(list); });
+  async function _refreshViews(){
+    // 等待所有排队中的书架写入完成，再读取最新快照
+    try{ await _touchChain; }catch(e){}
+    var ov = document.getElementById('dock-ov');
+    if(ov && ov.classList.contains('on')){
+      try{ var list = await fvBookAll(); _overlayBooks = list; dockShowOverlay(list); }catch(e){}
     }
-    if(typeof dockRenderShelf === 'function' && document.getElementById('shelf-list')) dockRenderShelf();
-    if(typeof storeRender === 'function' && document.getElementById('store-books')) storeRender();
+    var sp = document.getElementById('p-dock'), sb = document.getElementById('shelf-list');
+    if(typeof dockRenderShelf === 'function' && sb && (!sp || sp.classList.contains('on'))){ try{ await dockRenderShelf(); }catch(e){} }
+    var tp = document.getElementById('p-store'), tb = document.getElementById('store-books');
+    if(typeof storeRender === 'function' && tb && (!tp || tp.classList.contains('on'))){ try{ storeRender(); }catch(e){} }
   }
 
   async function dockOpenBook(id){
@@ -262,6 +270,7 @@
 
   async function dockRenderShelf(){
     var box = document.getElementById('shelf-list'); if(!box) return;
+    try{ await _touchChain; }catch(e){}
     var list = await fvBookAll();
     var cnt = document.getElementById('shelf-count'); if(cnt) cnt.textContent = '共 ' + list.length + ' 本';
     if(!list.length){ box.innerHTML = '<div class="dock-empty">还没有进行中的书。到「翻译工作台」上传 EPUB / DOCX / PDF 后会自动出现在这里。</div>'; return; }
@@ -481,6 +490,7 @@
   function storeRender(){
     var box = document.getElementById('store-books'); if(!box) return;
     (async function(){
+      try{ await _touchChain; }catch(e){}
       var books = await fvBookAll();
       var raw = await fvRawAll('files');
       var lsUse = await _lsUsage();

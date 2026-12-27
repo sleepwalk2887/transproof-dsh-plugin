@@ -7,7 +7,7 @@
   function bookSave(st){ try { localStorage.setItem(LS_BOOK, JSON.stringify(st)); } catch(e){} }
 
   // 断点：记录已翻章节（以 fileName + 章标题 + 原文前 40 字为指纹）
-  function bookFinger(c){ return (c.title || '') + '|' + (c.text || '').slice(0, 40); }
+  function bookFinger(c){ return (c.title || '') + '|' + ((c._srcText || c.text || '').slice(0, 40)); }
 
   // 进度：更新翻译区提示 + 状态 + 一个简单进度条
   function bookProgress(i, total, title){
@@ -74,6 +74,7 @@
     var log = $('#ts-book-log');
     function appendLog(s){ if(log){ var d = document.createElement('div'); d.textContent = s; d.style.cssText = 'font-size:12px;color:#555;margin:2px 0'; log.appendChild(d); } }
     var any = false;
+    var failed = false;
     for(var i = 0; i < total; i++){
       var c = chs[i];
       var key = i + '|' + bookFinger(c);
@@ -81,9 +82,10 @@
       bookProgress(i, total, c.title);
       appendLog('▶ 第 ' + (i + 1) + '/' + total + ' 章 · ' + (c.title || '') + '（' + (mode === 'fast' ? '快速' : '质量') + '）');
       try{
-        var translated = (mode === 'fast') ? await bookFastOne(c.text) : await bookQualityOne(c.text);
-        if(!translated){ appendLog('✗ 第 ' + (i + 1) + ' 章翻译为空，已跳过'); continue; }
-        if(!c._srcText) c._srcText = c.text; // 备份原文
+        var srcText = c._srcText || c.text || '';
+        var translated = (mode === 'fast') ? await bookFastOne(srcText) : await bookQualityOne(srcText);
+        if(!translated){ appendLog('✗ 第 ' + (i + 1) + ' 章翻译为空，已跳过'); failed = true; continue; }
+        if(!c._srcText) c._srcText = srcText; // 备份原文
         var _body = (typeof extractTransText === 'function') ? extractTransText(translated) : translated;
         var _notes = (typeof extractTransNotes === 'function') ? extractTransNotes(translated) : null;
         c.text = _body || translated;
@@ -96,12 +98,19 @@
         appendLog('✓ 第 ' + (i + 1) + ' 章完成');
       }catch(e){
         appendLog('✗ 第 ' + (i + 1) + ' 章失败：' + (e && e.message ? e.message : e));
+        failed = true;
         break;
       }
     }
-    bookProgress(total, total, '完成');
+    if(!failed) bookProgress(total, total, '完成');
     var hint = $('#ts-outHint');
-    if(any){
+    if(failed){
+      // 中断/空译文：保留断点，不把未完成当整本完成
+      if(hint) hint.textContent = any ? '⚠️ 已翻译部分章节，可再次点击继续' : '⚠️ 翻译中断，可再次点击继续';
+      var statF = $('#ts-runStat'); if(statF) statF.textContent = '!';
+      toast('翻译中断，已完成的部分已保存，可再次点击继续', 'w');
+      if(typeof saveTask === 'function') saveTask();
+    } else if(any){
       if(hint) hint.textContent = '✅ 整本翻译完成 · ' + new Date().toLocaleTimeString('zh-CN');
       var stat = $('#ts-runStat'); if(stat) stat.textContent = '✓';
       appendLog('✅ 全部完成，可点「📥 下载 EPUB」导出译文。');
